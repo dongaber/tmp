@@ -70,7 +70,14 @@ useHead({
     <main>
       <component :is="activeHero" :key="variant" />
 
-      <!-- Заглушка следующей секции: даёт проверить скролл-сценарии и якоря CTA. -->
+      <!-- Заглушки следующих секций: дают проверить скролл-сценарии и якоря CTA. -->
+      <section id="technologies" class="hero-preview__next hero-preview__next--alt" aria-labelledby="hp-tech-title">
+        <div class="hero-preview__next-inner">
+          <p class="hero-preview__kicker">Следующая секция · заглушка стенда</p>
+          <h2 id="hp-tech-title" class="hero-preview__h2">Технологии</h2>
+          <p>Цель якоря «Технологии» и финальной сцены Living.</p>
+        </div>
+      </section>
       <section id="projects" class="hero-preview__next" aria-labelledby="hp-next-title">
         <div class="hero-preview__next-inner">
           <p class="hero-preview__kicker">Следующая секция · заглушка стенда</p>

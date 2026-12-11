@@ -120,7 +120,7 @@ export const HERO_HOUSE = {
     frame: { name: 'house-frame', alt: '' },
     exploded: { name: 'house-exploded', alt: '' },
   },
-  /** Дом с участком — в Hero не используется (там нужен дом без фона). */
+  /** Дом с участком: первый кадр Living (совпадает по кадру с realistic). */
   lifestyle: { name: 'house-lifestyle', alt: 'Дом с благоустроенным участком: газон, дорожка из плит, берёзы' },
   /**
    * Подписи разнесённого вида. Координаты сняты с house-exploded.png;
@@ -183,3 +183,16 @@ export const BLUEPRINT_RENDER_PARTS = [
   { label: 'Перекрытие', y: 88.5, edge: 78 },
   { label: 'Фундамент', y: 95.5, edge: 77.5 },
 ] satisfies ExplodedPart[]
+
+/** Living Architecture: тексты сцены. */
+export const LIVING_CONTENT = {
+  title: 'Хорошо быть дома',
+  lead: 'Создаём пространство, в котором начинается ваша история',
+  primaryCta: { label: 'Построить свой дом', href: '#contact' },
+  secondaryCta: { label: 'Смотреть проекты', href: '#projects' },
+  statement: ['Красивый снаружи.', 'Продуманный внутри.'],
+  technologies: {
+    kicker: 'Технологии строительства',
+    link: { label: 'Как мы строим', href: '#technologies' },
+  },
+} as const
