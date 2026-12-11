@@ -58,11 +58,11 @@ export const HERO_ASSETS = {
 } satisfies Record<string, HeroImage>
 
 /**
- * 3D-модели отсутствуют. Пока поле null, ни один вариант не выполняет
- * 3D-трансформацию дома — WebGL используется только для работы со светом
- * поверх фотографии (вариант Living).
+ * 3D-модель дома (glTF, 13 слоёв конструкции). В Hero сейчас НЕ
+ * используется: геометрия и текстуры заметно грубее рендеров, а сцене
+ * Monumental достаточно рендеров. См. docs/hero-preview.md.
  */
-export const HERO_MODEL: { src: string } | null = null
+export const HERO_MODEL: { src: string } | null = { src: '/models/house.glb' }
 
 export const HERO_CONTENT = {
   brand: 'ДОМА',
@@ -78,4 +78,76 @@ export const HERO_CONTENT = {
     { value: '10', unit: 'лет', label: 'гарантии на конструктив' },
   ],
   location: 'Москва и область',
+} as const
+
+/**
+ * Рендеры дома для сцены Monumental (public/images/hero/*.png).
+ * realistic / clay / wireframe / frame сняты одной камерой: кадры совпадают,
+ * поэтому переходы между ними — это смена слоёв без 3D. exploded снят
+ * с другим кадрированием и подключается через перекрёстный переход.
+ * Оптимизированные AVIF/WebP: scripts/optimize-hero-images.mjs.
+ */
+const RENDERS_DIR = '/images/hero'
+const RENDERS_OPTIMIZED = '/images/hero/optimized'
+export const RENDER_WIDTHS = [800, 1200, 1672] as const
+
+export function renderSources(name: string) {
+  const set = (ext: string) => RENDER_WIDTHS.map((w) => `${RENDERS_OPTIMIZED}/${name}-${w}.${ext} ${w}w`).join(', ')
+  return { avif: set('avif'), webp: set('webp'), fallback: `${RENDERS_DIR}/${name}.png` }
+}
+
+export interface ExplodedPart {
+  label: string
+  /** Центр слоя по вертикали, % высоты кадра house-exploded. */
+  y: number
+  /** Правый край слоя, % ширины кадра — начало выносной линии. */
+  edge: number
+}
+
+export const HERO_HOUSE = {
+  width: 1672,
+  height: 941,
+  /** Границы дома на кадре (альфа-канал house-realistic), доли кадра. */
+  bounds: { left: 0.078, top: 0.176, right: 0.943, bottom: 0.808 },
+  stages: {
+    realistic: {
+      name: 'house-realistic',
+      alt: 'Одноэтажный дом с двускатной фальцевой кровлей, облицовкой из строганой доски, панорамным остеклением и террасой',
+    },
+    clay: { name: 'house-clay', alt: '' },
+    wireframe: { name: 'house-wireframe', alt: '' },
+    frame: { name: 'house-frame', alt: '' },
+    exploded: { name: 'house-exploded', alt: '' },
+  },
+  /** Дом с участком — в Hero не используется (там нужен дом без фона). */
+  lifestyle: { name: 'house-lifestyle', alt: 'Дом с благоустроенным участком: газон, дорожка из плит, берёзы' },
+  /**
+   * Подписи разнесённого вида. Координаты сняты с house-exploded.png;
+   * при замене рендера их нужно перепроверить. Названия слоёв — по
+   * материалам модели public/models/house.glb, требуют подтверждения.
+   */
+  explodedParts: [
+    { label: 'Кровля — фальцевое покрытие', y: 12, edge: 80.5 },
+    { label: 'Стропильная система', y: 27, edge: 79.5 },
+    { label: 'Фасад, остекление, терраса', y: 44, edge: 80 },
+    { label: 'Утеплитель — минеральная вата', y: 63, edge: 78.5 },
+    { label: 'Каркас стен — строганая доска', y: 77, edge: 78 },
+    { label: 'Платформа перекрытия', y: 88.5, edge: 78 },
+    { label: 'Фундамент — монолитная плита', y: 95.5, edge: 77.5 },
+  ] satisfies ExplodedPart[],
+} as const
+
+export const HERO_NAV = [
+  { label: 'Технологии', href: '#technologies' },
+  { label: 'Проекты', href: '#projects' },
+  { label: 'О компании', href: '#about' },
+  { label: 'Контакты', href: '#contact' },
+] as const
+
+export const HERO_TECHNOLOGIES = ['Газосиликатный блок', 'Сухой строганый брус', 'Каркасная технология'] as const
+
+/** ЗАГЛУШКА: текст философии нужно утвердить. */
+export const HERO_PHILOSOPHY = {
+  kicker: 'Философия',
+  text: 'Мы относимся к дому как к архитектуре, а не к набору материалов. Считаем свет, пропорции и каждый узел — чтобы через двадцать лет дом оставался таким же точным, как в день сдачи.',
 } as const

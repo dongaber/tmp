@@ -11,6 +11,7 @@
     "typecheck": "nuxt prepare && vue-tsc --noEmit -p .nuxt/tsconfig.app.json"
   },
   "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
     "gsap": "^3.15.1",
     "nuxt": "^4.7.1",
     "three": "^0.187.0",
@@ -19,6 +20,7 @@
   },
   "devDependencies": {
     "@types/three": "^0.187.0",
+    "sharp": "^0.35.6",
     "typescript": "^5.9",
     "vue-tsc": "^3.4.1"
   }
