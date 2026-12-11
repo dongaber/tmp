@@ -58,9 +58,10 @@ export const HERO_ASSETS = {
 } satisfies Record<string, HeroImage>
 
 /**
- * 3D-модель дома (glTF, 13 слоёв конструкции). В Hero сейчас НЕ
- * используется: геометрия и текстуры заметно грубее рендеров, а сцене
- * Monumental достаточно рендеров. См. docs/hero-preview.md.
+ * 3D-модель дома (glTF, 13 групп-слоёв конструкции). Используется только
+ * в Blueprint (сцены 03–04) в техническом представлении: собственные
+ * материалы и текстуры модели не показываются. null — Blueprint строит
+ * эти сцены на рендерах. См. docs/hero-preview.md.
  */
 export const HERO_MODEL: { src: string } | null = { src: '/models/house.glb' }
 
@@ -151,3 +152,34 @@ export const HERO_PHILOSOPHY = {
   kicker: 'Философия',
   text: 'Мы относимся к дому как к архитектуре, а не к набору материалов. Считаем свет, пропорции и каждый узел — чтобы через двадцать лет дом оставался таким же точным, как в день сдачи.',
 } as const
+
+/**
+ * Architectural Blueprint. Подписи нейтральные: без цифр и характеристик,
+ * которые нельзя подтвердить. Порядок — сверху вниз.
+ */
+export const BLUEPRINT_SCENES = ['Готовый дом', 'Архитектура', 'Конструкция', 'Exploded view'] as const
+
+/** Слои 3D-модели (имена групп в house.glb) и смещение при разнесении, м. */
+export const BLUEPRINT_MODEL_LAYERS = [
+  { label: 'Кровельное покрытие', nodes: ['RoofCovering'], explode: 4.4 },
+  { label: 'Основание кровли', nodes: ['RoofSheathing'], explode: 3.3 },
+  { label: 'Стропильная система', nodes: ['RoofRafters'], explode: 2.2 },
+  {
+    label: 'Стены',
+    nodes: ['WallFrame', 'WallInsulation', 'WallSheathing', 'ExteriorCladding', 'InteriorWalls', 'Windows', 'Doors'],
+    explode: 0,
+  },
+  { label: 'Перекрытие', nodes: ['FloorStructure', 'Terrace'], explode: -1 },
+  { label: 'Фундамент', nodes: ['Foundation'], explode: -2 },
+] as const
+
+/** Резервный режим (без WebGL / мобильные): подписи к house-exploded.png. */
+export const BLUEPRINT_RENDER_PARTS = [
+  { label: 'Кровельное покрытие', y: 12, edge: 80.5 },
+  { label: 'Стропильная система', y: 27, edge: 79.5 },
+  { label: 'Фасад и остекление', y: 44, edge: 80 },
+  { label: 'Утепление стен', y: 63, edge: 78.5 },
+  { label: 'Каркас стен', y: 77, edge: 78 },
+  { label: 'Перекрытие', y: 88.5, edge: 78 },
+  { label: 'Фундамент', y: 95.5, edge: 77.5 },
+] satisfies ExplodedPart[]
