@@ -235,3 +235,12 @@ export const DECONSTRUCTED_CONTENT = {
   stages: ['Дом', 'Подход', 'Материалы', 'Конструкция', 'Технологии'],
   technologies: { kicker: 'Технологии строительства', link: { label: 'К технологиям', href: '#technologies' } },
 } as const
+
+/** Bold Editorial: тексты сцены. */
+export const EDITORIAL_CONTENT = {
+  caption: 'Архитектура. Строительство. Жизнь.',
+  statement: 'Строим не квадратные метры. Строим дома',
+  cta: { label: 'Обсудить проект', href: '#contact' },
+  detailTitle: ['Продумано', 'до деталей'],
+  scenes: ['Дом', 'Модель', 'Конструкция'],
+} as const
