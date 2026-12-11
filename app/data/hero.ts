@@ -196,3 +196,42 @@ export const LIVING_CONTENT = {
     link: { label: 'Как мы строим', href: '#technologies' },
   },
 } as const
+
+/**
+ * Deconstructed Architecture: 3D-сцена, управляемая скроллом.
+ *
+ * ВРЕМЕННЫЙ РЕСУРС: house-web.glb — облегчённая копия house.glb
+ * (scripts/optimize-house-model.mjs). Модель годится для отладки сцены,
+ * но не для финала: текстуры 512px, нет фасок, AO и детализации узлов.
+ * Требования к финальной модели — в docs/hero-preview.md. Имена групп
+ * (nodes) должны сохраниться.
+ */
+export const DECONSTRUCTED_MODEL = {
+  src: '/models/house-web.glb',
+  temporary: true,
+} as const
+
+/** Конструктивные элементы и их смещение в exploded view, м. Сверху вниз. */
+export const DECONSTRUCTED_LAYERS = [
+  { label: 'Кровля', nodes: ['RoofCovering', 'RoofSheathing'], explode: 4.4 },
+  { label: 'Стропильная система', nodes: ['RoofRafters'], explode: 2.4 },
+  {
+    label: 'Стены',
+    nodes: ['WallFrame', 'WallInsulation', 'WallSheathing', 'ExteriorCladding', 'InteriorWalls', 'Windows', 'Doors'],
+    explode: 0,
+  },
+  { label: 'Перекрытия', nodes: ['FloorStructure', 'Terrace'], explode: -1.1 },
+  { label: 'Фундамент', nodes: ['Foundation'], explode: -2.2 },
+] as const
+
+export const DECONSTRUCTED_CONTENT = {
+  title: 'Архитектура вашей жизни',
+  cta: { label: 'Обсудить строительство', href: '#contact' },
+  /** Заглушка: формулировку подхода нужно утвердить с заказчиком. */
+  approach: {
+    kicker: 'Подход',
+    text: 'Проектируем дом как единую систему: фундамент, стены, перекрытия и кровля продумываются вместе — до начала стройки.',
+  },
+  stages: ['Дом', 'Подход', 'Материалы', 'Конструкция', 'Технологии'],
+  technologies: { kicker: 'Технологии строительства', link: { label: 'К технологиям', href: '#technologies' } },
+} as const
