@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1500" viewBox="0 0 1200 1500">
+  <title>ЗАГЛУШКА — interior: фото интерьера, 1200×1500 (4:5)</title>
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#cfc6b6"/>
+      <stop offset="1" stop-color="#8f8576"/>
+    </linearGradient>
+    <linearGradient id="light" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff6e2" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#fff6e2" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="1500" fill="url(#wall)"/>
+  <rect x="160" y="180" width="560" height="860" fill="#f1ead9"/>
+  <path d="M160 1040L720 1040L1200 1500L0 1500Z" fill="url(#light)"/>
+  <rect y="1120" width="1200" height="380" fill="#6e6457" fill-opacity="0.55"/>
+  <rect x="600" y="980" width="480" height="200" rx="16" fill="#4d463d"/>
+  <g font-family="ui-monospace, Menlo, monospace" fill="#2a2620">
+    <text x="60" y="100" font-size="44" font-weight="700">ЗАГЛУШКА · interior</text>
+    <text x="60" y="150" font-size="28" fill-opacity="0.75">Интерьер · 1200×1500 · 4:5</text>
+  </g>
+</svg>
