@@ -184,3 +184,30 @@ export const ADVANTAGES_LIVING_COPY = {
     materials: { render: 'house-frame', x: 0.32, y: 0.24, w: 0.26, h: 0.46 },
   } as Record<string, RenderCrop>,
 } as const
+
+/**
+ * Подача для варианта Architectural Details.
+ * Выноски НЕ указывают на конкретные узлы: преимущества не привязаны
+ * к конструктивным элементам. Подсветка показывает дом целиком в другом
+ * состоянии того же кадра (рендеры сняты одной камерой):
+ * - documentation → линейный чертёж (wireframe) — «по проекту»;
+ * - warranty → рамка вокруг всего дома — гарантия относится к дому в целом;
+ * - materials → фотореалистичный рендер с отделкой.
+ */
+export const ADVANTAGES_ARCHITECTURAL_COPY = {
+  eyebrow: 'Наш подход',
+  title: 'Продумано до деталей',
+  columns: {
+    construction: 'Качество строительства',
+    finance: 'Условия сотрудничества',
+  },
+  cards: {
+    postpay: { accent: 'Постоплата', caption: 'Платите за результат' },
+    installment: { caption: 'Рассрочка от застройщика' },
+    'family-mortgage': { caption: 'Семейная ипотека до 30 лет' },
+    'preferential-mortgage': { caption: 'Льготная ипотека' },
+    documentation: { caption: 'Строго по проектной документации', highlight: 'wireframe' },
+    warranty: { caption: 'Гарантия', highlight: 'bounds' },
+    materials: { caption: 'Премиальные материалы', highlight: 'realistic' },
+  } as Record<string, { accent?: string; caption?: string; highlight?: 'wireframe' | 'bounds' | 'realistic' }>,
+} as const

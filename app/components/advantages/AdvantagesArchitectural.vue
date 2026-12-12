@@ -1,22 +1,29 @@
 <script setup lang="ts">
 /**
- * Architectural — лист рабочего чертежа.
- * - Рамка листа с координатной сеткой (А–Г / 1–6) по полям.
- * - В поле чертежа — линейный рендер дома; строительные преимущества
- *   подписаны выносками с номерами позиций, как спецификация.
- * - Финансовые условия собраны в «штамп» — таблицу в правом нижнем углу.
- * На узких экранах выноски превращаются в нумерованную легенду под чертежом,
- * штамп — в таблицу на всю ширину. Моноширинный шрифт, синие чернила.
+ * Architectural Details — системный подход на двухколоночной сетке.
+ *
+ * Слева «Качество строительства»: clay-модель дома на координатной сетке,
+ * вокруг — три технические выноски. Линии выносок заканчиваются на рамке
+ * вокруг всего дома, а не на конкретных узлах: преимущества не привязаны
+ * к конструктивным элементам. Наведение/фокус на выноске деликатно
+ * показывает дом в соответствующем состоянии того же кадра
+ * (см. ADVANTAGES_ARCHITECTURAL_COPY.highlight): чертёж, рамка, отделка.
+ *
+ * Справа «Условия сотрудничества»: вертикальный список с крупными
+ * акцентами, разделённый волосяными линиями.
+ *
+ * Движение: модель проявляется через мягкую маску, линии прорисовываются,
+ * условия раскрываются по очереди. Reduced motion — статично.
+ * Мобильные: выноски становятся последовательным списком под моделью.
  */
 import '@fontsource-variable/manrope'
 import '@fontsource-variable/jetbrains-mono'
 import { computed, ref, useId } from 'vue'
-import type { Advantage } from '~/types/advantage'
-import { ADVANTAGE_CATEGORIES, ADVANTAGES_COPY } from '~/data/advantages'
+import type { Advantage, AdvantageView } from '~/types/advantage'
+import { ADVANTAGES_ARCHITECTURAL_COPY as COPY } from '~/data/advantages'
 import { HERO_HOUSE, renderSources } from '~/data/hero'
 import { formatValue, pad2, useAdvantages } from '~/composables/advantages/useAdvantages'
 import { useInView } from '~/composables/advantages/useInView'
-import AdvantageGlyph from '~/components/advantages/AdvantageGlyph.vue'
 import AdvantageNotes from '~/components/advantages/AdvantageNotes.vue'
 import AdvantageNoteRef from '~/components/advantages/AdvantageNoteRef.vue'
 
@@ -24,529 +31,641 @@ const props = defineProps<{ advantages?: readonly Advantage[] }>()
 const titleId = `${useId()}-title`
 const { byCategory, footnotes, noteId, refId } = useAdvantages(() => props.advantages)
 
-const finance = computed(() => byCategory('finance'))
-const construction = computed(() => byCategory('construction'))
-const label = (id: 'finance' | 'construction') => ADVANTAGE_CATEGORIES.find((c) => c.id === id)!.label
+const copyOf = (a: AdvantageView) => COPY.cards[a.id] ?? {}
+const caption = (a: AdvantageView) => copyOf(a).caption ?? a.description ?? a.title
 
-/**
- * Чертёж — линейный рендер дома (временный ресурс). Точки выносок заданы
- * в долях кадра и привязаны к позиции в списке, а не к id: при замене
- * чертежа их нужно перепроверить.
+/* ---------- Слои модели: один кадр, разные состояния ---------- */
+const LAYERS = {
+  clay: renderSources(HERO_HOUSE.stages.clay.name),
+  wireframe: renderSources(HERO_HOUSE.stages.wireframe.name),
+  realistic: renderSources(HERO_HOUSE.stages.realistic.name),
+}
+const SIZES = '(max-width: 899px) 92vw, 56vw'
+
+/*
+ * Геометрия сцены (проценты сцены 4:3). Кадр рендера занимает её по ширине
+ * целиком и по высоте с 15% до 90%. Рамка дома — HERO_HOUSE.bounds в этих
+ * координатах. Выноски заканчиваются на рамке, не на узлах.
  */
-const DRAWING = renderSources(HERO_HOUSE.stages.wireframe.name)
-const ANCHORS = [
-  { x: 0.3, y: 0.42, side: 'left' },
-  { x: 0.56, y: 0.27, side: 'right' },
-  { x: 0.74, y: 0.62, side: 'right' },
-  { x: 0.16, y: 0.7, side: 'left' },
+const PLATE = { top: 15, height: 75 }
+const B = HERO_HOUSE.bounds
+const box = {
+  x1: B.left * 100,
+  x2: B.right * 100,
+  y1: PLATE.top + B.top * PLATE.height,
+  y2: PLATE.top + B.bottom * PLATE.height,
+}
+const r1 = (n: number) => Math.round(n * 10) / 10
+const SLOTS = [
+  // 01 — слева сверху: от левого края подписи к левой стороне рамки
+  { pos: 'tl', d: `M5.5 5.5 H3 V${r1(box.y1 + 12)} H${r1(box.x1)}`, end: { x: box.x1, y: box.y1 + 12 } },
+  // 02 — справа сверху: от правого края подписи к верхней стороне рамки
+  { pos: 'tr', d: `M94.5 5.5 H97 V20 H64 V${r1(box.y1)}`, end: { x: 64, y: box.y1 } },
+  // 03 — справа снизу: от правого края подписи к правой стороне рамки
+  { pos: 'br', d: `M94.5 95 H97 V${r1(box.y2 - 8)} H${r1(box.x2)}`, end: { x: box.x2, y: box.y2 - 8 } },
 ] as const
-const callouts = computed(() => construction.value.map((a, i) => ({ item: a, pos: i + 1, anchor: ANCHORS[i] })))
-/** Выноски — только для позиций, у которых есть точка на чертеже; в спецификации — все. */
-const pins = computed(() => callouts.value.filter((c) => c.anchor).map((c) => ({ ...c, anchor: c.anchor! })))
 
-const COLS = ['А', 'Б', 'В', 'Г']
-const ROWS = [1, 2, 3, 4, 5, 6]
+const callouts = computed(() =>
+  byCategory('construction').map((a, i) => ({
+    ...a,
+    num: pad2(i + 1),
+    slot: SLOTS[i],
+    highlight: copyOf(a).highlight,
+  })),
+)
 
+const finance = computed(() => byCategory('finance'))
+
+/* ---------- Подсветка ---------- */
+const active = ref<string | null>(null)
+const activeHighlight = computed(() => callouts.value.find((c) => c.id === active.value)?.highlight ?? null)
+const toggle = (id: string) => (active.value = active.value === id ? null : id)
+
+/* ---------- Появление ---------- */
 const root = ref<HTMLElement | null>(null)
-const { armed, inView } = useInView(root, { rootMargin: '0px 0px -25% 0px' })
+const { armed, inView } = useInView(root, { rootMargin: '0px 0px -20% 0px' })
 </script>
 
 <template>
-  <section ref="root" class="aa" :class="{ 'is-armed': armed, 'is-in': inView }" :aria-labelledby="titleId">
-    <div class="aa__inner">
-      <div class="aa__sheet">
-        <!-- поля с координатами -->
-        <div class="aa__ruler aa__ruler--top" aria-hidden="true">
-          <span v-for="n in ROWS" :key="n">{{ n }}</span>
-        </div>
-        <div class="aa__ruler aa__ruler--side" aria-hidden="true">
-          <span v-for="c in COLS" :key="c">{{ c }}</span>
-        </div>
+  <section ref="root" class="ad" :class="{ 'is-armed': armed, 'is-in': inView }" :aria-labelledby="titleId">
+    <div class="ad__inner">
+      <header class="ad__head">
+        <p class="ad__eyebrow">{{ COPY.eyebrow }}</p>
+        <h2 :id="titleId" class="ad__title">{{ COPY.title }}</h2>
+      </header>
 
-        <div class="aa__field">
-          <header class="aa__head">
-            <p class="aa__kicker">Лист 03 · Преимущества</p>
-            <h2 :id="titleId" class="aa__title">{{ ADVANTAGES_COPY.title }}</h2>
-          </header>
+      <div class="ad__grid">
+        <!-- ===== Качество строительства ===== -->
+        <section v-if="callouts.length" class="ad__quality" :aria-labelledby="`${titleId}-q`">
+          <h3 :id="`${titleId}-q`" class="ad__label">{{ COPY.columns.construction }}</h3>
 
-          <!-- ===== Чертёж с выносками ===== -->
-          <div v-if="construction.length" class="aa__drawing">
-            <h3 :id="`${titleId}-c`" class="aa__section-label">{{ label('construction') }}</h3>
+          <div class="ad__stage" :data-highlight="activeHighlight ?? undefined">
+            <!-- координатная сетка -->
+            <div class="ad__axis ad__axis--x" aria-hidden="true">
+              <span v-for="n in 6" :key="n">{{ n }}</span>
+            </div>
+            <div class="ad__axis ad__axis--y" aria-hidden="true">
+              <span v-for="c in ['А', 'Б', 'В', 'Г']" :key="c">{{ c }}</span>
+            </div>
 
-            <figure class="aa__figure">
-              <picture class="aa__plan">
-                <source type="image/avif" :srcset="DRAWING.avif" sizes="(max-width: 1199px) 92vw, 60vw">
-                <source type="image/webp" :srcset="DRAWING.webp" sizes="(max-width: 1199px) 92vw, 60vw">
+            <!-- модель: clay + состояния для подсветки, один кадр -->
+            <div class="ad__plate">
+              <picture v-for="(src, name) in LAYERS" :key="name" class="ad__layer" :class="`ad__layer--${name}`">
+                <source type="image/avif" :srcset="src.avif" :sizes="SIZES">
+                <source type="image/webp" :srcset="src.webp" :sizes="SIZES">
                 <img
-                  :src="DRAWING.fallback"
+                  :src="src.fallback"
                   :width="HERO_HOUSE.width"
                   :height="HERO_HOUSE.height"
-                  alt=""
+                  :alt="name === 'clay' ? 'Модель дома: одноэтажный дом с двускатной кровлей и террасой' : ''"
                   loading="lazy"
                   decoding="async"
                 >
               </picture>
 
-              <span
-                v-for="c in pins"
-                :key="c.item.id"
-                class="aa__pin"
-                :class="`is-${c.anchor.side}`"
-                :style="{ left: `${c.anchor.x * 100}%`, top: `${c.anchor.y * 100}%`, '--i': c.pos }"
-                aria-hidden="true"
+              <!-- рамка всего дома -->
+              <svg class="ad__bounds" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                <rect
+                  :x="B.left * 100"
+                  :y="B.top * 100"
+                  :width="(B.right - B.left) * 100"
+                  :height="(B.bottom - B.top) * 100"
+                />
+              </svg>
+            </div>
+
+            <!-- линии выносок -->
+            <svg class="ad__leaders" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <path
+                v-for="(c, i) in callouts.filter((x) => x.slot)"
+                :key="c.id"
+                :d="c.slot!.d"
+                :class="{ 'is-active': active === c.id }"
+                :style="{ '--i': i }"
+              />
+            </svg>
+            <span
+              v-for="(c, i) in callouts.filter((x) => x.slot)"
+              :key="`dot-${c.id}`"
+              class="ad__dot"
+              :class="{ 'is-active': active === c.id }"
+              :style="{ left: `${c.slot!.end.x}%`, top: `${c.slot!.end.y}%`, '--i': i }"
+              aria-hidden="true"
+            />
+
+            <!-- выноски (на мобильных — список под моделью) -->
+            <ol class="ad__callouts">
+              <li
+                v-for="(c, i) in callouts"
+                :key="c.id"
+                class="ad__callout"
+                :class="[c.slot ? `is-${c.slot.pos}` : 'is-free', { 'is-active': active === c.id }]"
+                :style="{ '--i': i }"
               >
-                <span class="aa__pin-dot" />
-                <span class="aa__pin-leader" />
-                <span class="aa__pin-num">{{ c.pos }}</span>
-              </span>
-            </figure>
+                <button
+                  type="button"
+                  class="ad__callout-btn"
+                  :aria-pressed="active === c.id"
+                  @mouseenter="active = c.id"
+                  @mouseleave="active = null"
+                  @focus="active = c.id"
+                  @blur="active = null"
+                  @click="toggle(c.id)"
+                >
+                  <span class="ad__callout-num" aria-hidden="true">{{ c.num }}</span>
+                  <span class="ad__callout-text">
+                    <span v-if="c.value" class="ad__callout-value" aria-hidden="true">{{ formatValue(c) }}</span>
+                    <span class="ad__callout-caption">{{ caption(c) }}</span>
+                    <span v-if="c.value" class="doma-sr-only">{{ formatValue(c) }}</span>
+                  </span>
+                </button>
+                <AdvantageNoteRef :item="c" :href="noteId(c)" :ref-id="refId(c)" />
+              </li>
+            </ol>
           </div>
+        </section>
 
-          <!-- спецификация позиций чертежа -->
-          <ol v-if="construction.length" class="aa__spec" :aria-labelledby="`${titleId}-c`">
-            <li v-for="c in callouts" :key="c.item.id" class="aa__spec-row" :style="{ '--i': c.pos }">
-              <span class="aa__spec-pos" aria-hidden="true">{{ c.pos }}</span>
-              <AdvantageGlyph class="aa__glyph" :name="c.item.icon" />
-              <p class="aa__spec-title">
-                {{ c.item.value ? `${c.item.title} ${formatValue(c.item)}` : c.item.title }}
-                <AdvantageNoteRef :item="c.item" :href="noteId(c.item)" :ref-id="refId(c.item)" />
+        <!-- ===== Условия сотрудничества ===== -->
+        <section v-if="finance.length" class="ad__terms" :aria-labelledby="`${titleId}-f`">
+          <h3 :id="`${titleId}-f`" class="ad__label">{{ COPY.columns.finance }}</h3>
+          <ul class="ad__list">
+            <li v-for="(a, i) in finance" :key="a.id" class="ad__term" :style="{ '--i': i }">
+              <span class="ad__term-num" aria-hidden="true">{{ pad2(i + 1) }}</span>
+              <p class="ad__term-accent" :class="a.value ? 'is-figure' : 'is-word'" aria-hidden="true">
+                <template v-if="a.value">{{ a.value }}<span>{{ a.unit }}</span></template>
+                <template v-else>{{ copyOf(a).accent ?? a.title }}</template>
               </p>
-              <p v-if="c.item.description" class="aa__spec-desc">{{ c.item.description }}</p>
+              <p class="ad__term-caption">
+                <span aria-hidden="true">{{ caption(a) }}</span>
+                <span class="doma-sr-only">{{ a.value ? `${caption(a)} — ${formatValue(a)}` : `${a.title}: ${caption(a)}` }}</span>
+                <AdvantageNoteRef :item="a" :href="noteId(a)" :ref-id="refId(a)" />
+              </p>
             </li>
-          </ol>
-
-          <!-- ===== Штамп: финансовые условия ===== -->
-          <section v-if="finance.length" class="aa__stamp" :aria-labelledby="`${titleId}-f`">
-            <h3 :id="`${titleId}-f`" class="aa__stamp-head">
-              <span>{{ label('finance') }}</span>
-              <span aria-hidden="true">ДОМА</span>
-            </h3>
-            <table class="aa__table">
-              <caption class="doma-sr-only">{{ label('finance') }}: условия</caption>
-              <thead class="doma-sr-only">
-                <tr><th scope="col">№</th><th scope="col">Условие</th><th scope="col">Значение</th></tr>
-              </thead>
-              <tbody>
-                <tr v-for="a in finance" :key="a.id">
-                  <td class="aa__cell-num">{{ pad2(a.index) }}</td>
-                  <th scope="row" class="aa__cell-name">
-                    {{ a.title }}<AdvantageNoteRef :item="a" :href="noteId(a)" :ref-id="refId(a)" />
-                    <span v-if="a.description && !a.value" class="aa__cell-desc">{{ a.description }}</span>
-                  </th>
-                  <td class="aa__cell-value">
-                    <template v-if="a.value">
-                      <strong>{{ formatValue(a) }}</strong>
-                      <span v-if="a.description" class="aa__cell-desc">{{ a.description }}</span>
-                    </template>
-                    <span v-else aria-label="нет числового значения">—</span>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </section>
-
-          <AdvantageNotes class="aa__notes" :notes="footnotes" />
-        </div>
+          </ul>
+        </section>
       </div>
+
+      <AdvantageNotes class="ad__notes" :notes="footnotes" />
     </div>
   </section>
 </template>
 
 <style scoped>
-.aa {
-  --paper: #eef0f2;
-  --ink: var(--doma-ink-700);
-  --ink-soft: rgb(31 61 138 / 0.62);
-  --line: rgb(31 61 138 / 0.28);
-  --grid: rgb(31 61 138 / 0.07);
+.ad {
+  --bg: #f3f2ef;
+  --ink: #242824;
+  --olive: #68725b;
+  --muted: rgb(36 40 36 / 0.56);
+  --line: rgb(36 40 36 / 0.5);
+  --hair: rgb(36 40 36 / 0.14);
+  --grid: rgb(36 40 36 / 0.06);
   --mono: 'JetBrains Mono Variable', 'JetBrains Mono', var(--doma-font-mono);
-  --rail: clamp(1.25rem, 0.9rem + 0.8vw, 2rem);
+  --ease: cubic-bezier(0.65, 0, 0.35, 1);
+  --gap: clamp(1.5rem, 0.5rem + 3vw, 5rem);
 
-  background: var(--paper);
+  background: var(--bg);
   color: var(--ink);
   font-family: 'Manrope Variable', 'Manrope', var(--doma-font-sans);
 }
 
-.aa__inner {
+.ad__inner {
   max-inline-size: var(--doma-max-width);
   margin-inline: auto;
-  padding: var(--doma-space-lg) var(--doma-gutter);
+  padding: var(--doma-space-xl) var(--doma-gutter);
 }
 
-/* ===== Лист ===== */
-.aa__sheet {
-  position: relative;
+/* ===== Шапка ===== */
+.ad__head {
   display: grid;
-  grid-template-columns: var(--rail) minmax(0, 1fr);
-  grid-template-rows: var(--rail) auto;
-  border: 1px solid var(--ink);
-  background:
-    linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 24px 24px,
-    linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 24px 24px;
+  gap: var(--doma-space-sm);
+  margin-block-end: var(--doma-space-lg);
 }
 
-.aa__ruler {
-  display: grid;
-  color: var(--ink-soft);
-  font: 500 10px/1 var(--mono);
-}
-
-.aa__ruler span {
-  display: grid;
-  place-items: center;
-}
-
-.aa__ruler--top {
-  grid-column: 2;
-  grid-row: 1;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-  border-block-end: 1px solid var(--ink);
-}
-
-.aa__ruler--top span + span,
-.aa__ruler--side span + span {
-  border-inline-start: 1px solid var(--line);
-}
-
-.aa__ruler--side {
-  grid-column: 1;
-  grid-row: 2;
-  grid-auto-rows: 1fr;
-  border-inline-end: 1px solid var(--ink);
-}
-
-.aa__ruler--side span + span {
-  border-inline-start: 0;
-  border-block-start: 1px solid var(--line);
-}
-
-.aa__field {
-  grid-column: 2;
-  grid-row: 2;
-  display: grid;
-  grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
-  grid-template-rows: auto 1fr auto auto;
-  grid-template-areas:
-    'head    spec'
-    'drawing spec'
-    'drawing stamp'
-    'notes   notes';
-  gap: var(--doma-space-md) var(--doma-space-lg);
-  padding: clamp(1rem, 0.5rem + 2vw, 3.5rem);
-}
-
-.aa__head {
-  grid-area: head;
-  display: grid;
-  gap: 0.6rem;
-}
-
-.aa__kicker,
-.aa__section-label {
+.ad__eyebrow,
+.ad__label {
   margin: 0;
-  color: var(--ink-soft);
+  color: var(--olive);
   font: 500 var(--doma-fs-xs) / 1.2 var(--mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
-.aa__title {
-  max-inline-size: 18ch;
+.ad__title {
   margin: 0;
-  font-size: var(--doma-fs-xl);
-  font-weight: 600;
-  line-height: 1;
-  letter-spacing: -0.035em;
-  text-wrap: balance;
+  font-size: clamp(2.3rem, 1rem + 4vw, 6.5rem);
+  font-weight: 700;
+  line-height: 0.95;
+  letter-spacing: -0.05em;
 }
 
-/* ===== Чертёж ===== */
-.aa__drawing {
-  grid-area: drawing;
+.ad__label {
+  padding-block-end: 0.85rem;
+  border-block-end: 1px solid var(--ink);
+  color: var(--ink);
+}
+
+/* ===== Две колонки ===== */
+.ad__grid {
   display: grid;
-  align-content: center;
-  gap: var(--doma-space-sm);
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: var(--gap);
+  align-items: start;
 }
 
-.aa__figure {
+.ad__quality,
+.ad__terms {
+  display: grid;
+  gap: var(--doma-space-md);
+}
+
+/* ===== Сцена с моделью ===== */
+.ad__stage {
   position: relative;
-  margin: 0;
-  aspect-ratio: 1672 / 941;
+  aspect-ratio: 4 / 3;
+  border: 1px solid var(--hair);
+  border-radius: 2px;
+  background:
+    linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 5% 6.667%,
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 5% 6.667%;
 }
 
-.aa__plan {
+.ad__axis {
+  position: absolute;
+  display: flex;
+  color: var(--muted);
+  font: 500 10px/1 var(--mono);
+  pointer-events: none;
+}
+
+.ad__axis--x {
+  inset-block-start: -1.4rem;
+  inset-inline: 0;
+}
+
+.ad__axis--y {
+  flex-direction: column;
+  inset-block: 0;
+  inset-inline-start: -1.25rem;
+}
+
+.ad__axis span {
+  flex: 1;
+  display: grid;
+  place-items: center;
+}
+
+.ad__plate {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 15%;
+  block-size: 75%;
+}
+
+.ad__layer {
   position: absolute;
   inset: 0;
-  display: block;
+  transition: opacity 0.6s ease;
 }
 
-.aa__plan img {
+.ad__layer img {
   inline-size: 100%;
   block-size: 100%;
   object-fit: contain;
-  /* серые линии рендера → синие чернила */
-  filter: grayscale(1) sepia(1) hue-rotate(190deg) saturate(2.4) brightness(0.9) contrast(1.9);
-  mix-blend-mode: multiply;
 }
 
-/* выноска: точка на объекте, линия, номер позиции в круге */
-.aa__pin {
-  --len: clamp(1.75rem, 0.5rem + 4vw, 6rem);
-
-  position: absolute;
-  display: flex;
-  align-items: center;
-  translate: -0.25rem -50%;
-}
-
-.aa__pin.is-left {
-  flex-direction: row-reverse;
-  translate: calc(-100% + 0.25rem) -50%;
-}
-
-.aa__pin-dot {
-  inline-size: 0.5rem;
-  block-size: 0.5rem;
-  border-radius: 50%;
-  background: var(--ink);
-}
-
-.aa__pin-leader {
-  inline-size: var(--len);
-  block-size: 1px;
-  background: var(--ink);
-  transform-origin: left;
-}
-
-.aa__pin.is-left .aa__pin-leader {
-  transform-origin: right;
-}
-
-.aa__pin-num {
-  display: grid;
-  place-items: center;
-  inline-size: 1.75rem;
-  block-size: 1.75rem;
-  border: 1px solid var(--ink);
-  border-radius: 50%;
-  background: var(--paper);
-  font: 600 12px/1 var(--mono);
-}
-
-/* спецификация позиций */
-.aa__spec {
-  grid-area: spec;
-  align-self: start;
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-block-start: 1px solid var(--ink);
-}
-
-.aa__spec-row {
-  display: grid;
-  grid-template-columns: 1.75rem 1.5rem minmax(0, 1fr);
-  align-items: center;
-  column-gap: 0.75rem;
-  padding-block: 0.85rem;
-  border-block-end: 1px solid var(--line);
-}
-
-.aa__spec-pos {
-  display: grid;
-  place-items: center;
-  inline-size: 1.75rem;
-  block-size: 1.75rem;
-  border: 1px solid var(--ink);
-  border-radius: 50%;
-  font: 600 12px/1 var(--mono);
-}
-
-.aa__glyph {
-  font-size: 1rem;
-  color: var(--ink-soft);
-}
-
-.aa__spec-title {
-  margin: 0;
-  font-size: var(--doma-fs-md);
-  font-weight: 600;
-  line-height: 1.2;
-}
-
-.aa__spec-desc {
-  grid-column: 3;
-  margin: 0.2rem 0 0;
-  color: var(--ink-soft);
-  font-size: var(--doma-fs-sm);
-}
-
-/* ===== Штамп ===== */
-.aa__stamp {
-  grid-area: stamp;
-  align-self: end;
-  border: 1px solid var(--ink);
-  background: var(--paper);
-  font-family: var(--mono);
-}
-
-.aa__stamp-head {
-  display: flex;
-  justify-content: space-between;
-  margin: 0;
-  padding: 0.6rem 0.8rem;
-  border-block-end: 1px solid var(--ink);
-  font-size: var(--doma-fs-xs);
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.aa__table {
-  inline-size: 100%;
-  border-collapse: collapse;
-  font-size: var(--doma-fs-xs);
-}
-
-.aa__table tr + tr {
-  border-block-start: 1px solid var(--line);
-}
-
-.aa__table :is(td, th) {
-  padding: 0.7rem 0.8rem;
-  text-align: start;
-  vertical-align: top;
-}
-
-.aa__cell-num {
-  inline-size: 2.5rem;
-  border-inline-end: 1px solid var(--line);
-  color: var(--ink-soft);
-}
-
-.aa__cell-name {
-  font-family: 'Manrope Variable', 'Manrope', var(--doma-font-sans);
-  font-size: var(--doma-fs-sm);
-  font-weight: 600;
-}
-
-.aa__cell-value {
-  inline-size: 6.5rem;
-  border-inline-start: 1px solid var(--line);
-  text-align: end !important;
-  white-space: nowrap;
-}
-
-.aa__cell-value strong {
-  display: block;
-  font-size: var(--doma-fs-lg);
-  font-weight: 600;
-  line-height: 1;
-}
-
-.aa__cell-desc {
-  display: block;
-  margin-block-start: 0.25rem;
-  color: var(--ink-soft);
-  font-family: var(--mono);
-  font-size: var(--doma-fs-xs);
-  font-weight: 400;
-}
-
-.aa__notes {
-  grid-area: notes;
-  align-self: end;
-  font-family: var(--mono);
-}
-
-/* ===== Адаптив ===== */
-@media (max-width: 1199px) {
-  .aa__field {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: auto;
-    grid-template-areas:
-      'head    head'
-      'drawing drawing'
-      'spec    stamp'
-      'notes   notes';
-  }
-}
-
-@media (max-width: 767px) {
-  .aa__field {
-    grid-template-columns: 1fr;
-    grid-template-areas:
-      'head'
-      'drawing'
-      'spec'
-      'stamp'
-      'notes';
-  }
-
-  .aa__pin {
-    --len: 1.25rem;
-  }
-
-  .aa__pin-num {
-    inline-size: 1.4rem;
-    block-size: 1.4rem;
-    font-size: 10px;
-  }
-}
-
-@media (max-width: 479px) {
-  .aa__sheet {
-    grid-template-columns: 0 minmax(0, 1fr);
-  }
-
-  .aa__ruler--side {
-    visibility: hidden;
-  }
-
-  .aa__cell-value {
-    inline-size: auto;
-  }
-}
-
-/* ===== Появление: чертёж «вычерчивается» ===== */
-.aa.is-armed .aa__plan {
-  clip-path: inset(0 100% 0 0);
-}
-
-.aa.is-armed :is(.aa__pin, .aa__spec-row) {
+.ad__layer--wireframe,
+.ad__layer--realistic {
   opacity: 0;
 }
 
-.aa.is-armed .aa__pin-leader {
-  transform: scaleX(0);
-}
-
-.aa.is-armed.is-in .aa__plan {
-  clip-path: inset(0 0 0 0);
-  transition: clip-path 1.6s var(--doma-ease-in-out);
-}
-
-.aa.is-armed.is-in :is(.aa__pin, .aa__spec-row) {
+.ad__stage[data-highlight='wireframe'] .ad__layer--wireframe,
+.ad__stage[data-highlight='realistic'] .ad__layer--realistic {
   opacity: 1;
-  transition: opacity 0.5s ease calc(1s + var(--i) * 0.15s);
 }
 
-.aa.is-armed.is-in .aa__pin-leader {
+.ad__stage[data-highlight='wireframe'] .ad__layer--clay {
+  opacity: 0.25;
+}
+
+.ad__bounds,
+.ad__leaders {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+  fill: none;
+  pointer-events: none;
+}
+
+.ad__bounds rect {
+  stroke: var(--line);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+  vector-effect: non-scaling-stroke;
+  transition: stroke 0.4s ease, fill 0.4s ease;
+}
+
+.ad__stage[data-highlight='bounds'] .ad__bounds rect {
+  stroke: var(--olive);
+  stroke-dasharray: none;
+  fill: rgb(104 114 91 / 0.07);
+}
+
+.ad__leaders path {
+  stroke: var(--line);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  transition: stroke 0.3s ease;
+}
+
+.ad__leaders path.is-active {
+  stroke: var(--olive);
+}
+
+.ad__dot {
+  position: absolute;
+  inline-size: 7px;
+  block-size: 7px;
+  border: 1px solid var(--ink);
+  border-radius: 50%;
+  background: var(--bg);
+  translate: -50% -50%;
+  transition: background-color 0.3s ease, border-color 0.3s ease;
+}
+
+.ad__dot.is-active {
+  border-color: var(--olive);
+  background: var(--olive);
+}
+
+/* ===== Выноски ===== */
+.ad__callouts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ad__callout {
+  position: absolute;
+  display: flex;
+  align-items: flex-start;
+  max-inline-size: 40%;
+}
+
+.ad__callout.is-tl {
+  inset-block-start: 2%;
+  inset-inline-start: 6%;
+}
+
+.ad__callout.is-tr {
+  inset-block-start: 2%;
+  inset-inline-end: 6%;
+  justify-content: flex-end;
+  text-align: end;
+}
+
+.ad__callout.is-br {
+  inset-block-end: 2%;
+  inset-inline-end: 6%;
+  justify-content: flex-end;
+  text-align: end;
+}
+
+.ad__callout-btn {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  padding: 0.35rem 0.5rem;
+  border: 0;
+  border-radius: 2px;
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+  transition: color 0.3s ease, box-shadow 0.3s ease;
+}
+
+.ad__callout:is(.is-tr, .is-br) .ad__callout-btn {
+  flex-direction: row-reverse;
+}
+
+.ad__callout-num {
+  color: var(--olive);
+  font: 600 var(--doma-fs-xs) / 1 var(--mono);
+}
+
+.ad__callout-text {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.ad__callout-value {
+  font-size: var(--doma-fs-xl);
+  font-weight: 700;
+  line-height: 0.9;
+  letter-spacing: -0.05em;
+}
+
+.ad__callout-caption {
+  font-size: var(--doma-fs-sm);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.ad__callout.is-active .ad__callout-btn {
+  box-shadow: inset 0 0 0 1px var(--olive);
+}
+
+.ad__callout-btn:focus-visible {
+  outline: 1px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* ===== Условия ===== */
+.ad__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ad__term {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr);
+  column-gap: 0.75rem;
+  padding-block: var(--doma-space-md);
+  border-block-end: 1px solid var(--hair);
+}
+
+.ad__term-num {
+  grid-row: span 2;
+  padding-block-start: 0.4em;
+  color: var(--muted);
+  font: 500 var(--doma-fs-xs) / 1 var(--mono);
+}
+
+.ad__term-accent {
+  margin: 0;
+  font-weight: 700;
+  line-height: 0.85;
+  letter-spacing: -0.06em;
+}
+
+.ad__term-accent.is-figure {
+  font-size: clamp(3.5rem, 1.2rem + 5vw, 7.5rem);
+}
+
+.ad__term-accent.is-figure span {
+  margin-inline-start: 0.03em;
+  color: var(--olive);
+  font-size: 0.55em;
+  font-weight: 500;
+}
+
+.ad__term-accent.is-word {
+  font-size: clamp(2.2rem, 0.9rem + 2.8vw, 4.75rem);
+  letter-spacing: -0.05em;
+}
+
+.ad__term-caption {
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+  font: 500 var(--doma-fs-sm) / 1.35 var(--mono);
+  letter-spacing: -0.01em;
+}
+
+.ad__notes {
+  margin-block-start: var(--doma-space-lg);
+  font-family: var(--mono);
+}
+
+/* ===== Мобильные и планшеты: одна колонка, выноски — список ===== */
+@media (max-width: 899px) {
+  .ad__grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ad__stage {
+    aspect-ratio: auto;
+    display: grid;
+    gap: var(--doma-space-sm);
+    padding-block-start: var(--doma-space-sm);
+    background-size: 5% 1.5rem, 5% 1.5rem;
+  }
+
+  .ad__plate {
+    position: relative;
+    inset: auto;
+    block-size: auto;
+    aspect-ratio: 1672 / 941;
+  }
+
+  .ad__axis,
+  .ad__leaders,
+  .ad__dot {
+    display: none;
+  }
+
+  .ad__callouts {
+    display: grid;
+    border-block-start: 1px solid var(--hair);
+  }
+
+  .ad__callout,
+  .ad__callout.is-tl,
+  .ad__callout.is-tr,
+  .ad__callout.is-br {
+    position: static;
+    max-inline-size: none;
+    justify-content: flex-start;
+    text-align: start;
+    border-block-end: 1px solid var(--hair);
+  }
+
+  .ad__callout-btn,
+  .ad__callout:is(.is-tr, .is-br) .ad__callout-btn {
+    flex: 1;
+    flex-direction: row;
+    padding: 0.9rem 0.5rem;
+    background: transparent;
+  }
+}
+
+/* ===== Появление ===== */
+.ad.is-armed .ad__plate {
+  clip-path: inset(0 0 100% 0 round 2px);
+  opacity: 0;
+}
+
+.ad.is-armed.is-in .ad__plate {
+  clip-path: inset(0 0 0 0 round 2px);
+  opacity: 1;
+  transition:
+    clip-path 1.6s var(--ease),
+    opacity 1.2s ease;
+}
+
+/* non-scaling-stroke: штрих считается в пикселях экрана, 3000px длиннее любой выноски */
+.ad.is-armed .ad__leaders path {
+  stroke-dasharray: 3000px;
+  stroke-dashoffset: 3000px;
+}
+
+.ad.is-armed .ad__bounds {
+  opacity: 0;
+}
+
+.ad.is-armed.is-in .ad__bounds {
+  opacity: 1;
+  transition: opacity 0.8s ease 0.9s;
+}
+
+.ad.is-armed.is-in .ad__leaders path {
+  stroke-dashoffset: 0;
+  transition:
+    stroke-dashoffset 1.6s var(--ease) calc(1s + var(--i) * 0.2s),
+    stroke 0.3s ease;
+}
+
+.ad.is-armed :is(.ad__dot, .ad__callout, .ad__term) {
+  opacity: 0;
+}
+
+.ad.is-armed .ad__term {
+  transform: translateY(1rem);
+}
+
+.ad.is-armed.is-in :is(.ad__dot, .ad__callout) {
+  opacity: 1;
+  transition: opacity 0.6s ease calc(1.6s + var(--i) * 0.2s);
+}
+
+.ad.is-armed.is-in .ad__term {
+  opacity: 1;
   transform: none;
-  transition: transform 0.6s var(--doma-ease-out) calc(1.1s + var(--i) * 0.15s);
+  transition:
+    opacity 0.8s var(--doma-ease-out) calc(0.3s + var(--i) * 0.15s),
+    transform 0.9s var(--doma-ease-out) calc(0.3s + var(--i) * 0.15s);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .aa.is-armed .aa__plan {
-    clip-path: none;
+  .ad__layer,
+  .ad__bounds rect,
+  .ad__leaders path,
+  .ad__dot,
+  .ad__callout-btn {
+    transition: none !important;
   }
 
-  .aa.is-armed :is(.aa__pin, .aa__spec-row, .aa__pin-leader) {
-    opacity: 1;
-    transform: none;
-    transition: none;
+  .ad.is-armed .ad__leaders path {
+    stroke-dashoffset: 0 !important;
+  }
+
+  .ad.is-armed :is(.ad__plate, .ad__bounds, .ad__dot, .ad__callout, .ad__term) {
+    clip-path: none !important;
+    opacity: 1 !important;
+    transform: none !important;
   }
 }
 </style>
