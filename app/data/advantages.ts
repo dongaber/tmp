@@ -211,3 +211,30 @@ export const ADVANTAGES_ARCHITECTURAL_COPY = {
     materials: { caption: 'Премиальные материалы', highlight: 'realistic' },
   } as Record<string, { accent?: string; caption?: string; highlight?: 'wireframe' | 'bounds' | 'realistic' }>,
 } as const
+
+/**
+ * Подача для варианта Confidence: тёмный контрастный акцент.
+ * Кадр — ВРЕМЕННЫЙ фрагмент рендера house-lifestyle (вечерний свет).
+ */
+export const ADVANTAGES_CONFIDENCE_COPY = {
+  eyebrow: 'Преимущества',
+  title: ['Ваш дом.', 'Ваша уверенность'],
+  statement: ['Сначала строим.', 'Потом платите'],
+  cards: {
+    postpay: { caption: 'Постоплата — платите за результат' },
+    installment: { caption: 'Рассрочка от застройщика' },
+    'family-mortgage': { caption: 'Семейная ипотека до 30 лет' },
+    'preferential-mortgage': { caption: 'Льготная ипотека' },
+    documentation: { caption: 'Строго по проектной документации' },
+    warranty: { caption: 'Гарантия' },
+    materials: { caption: 'Премиальные материалы' },
+  } as Record<string, { caption?: string }>,
+  photo: {
+    render: 'house-lifestyle',
+    x: 0.06,
+    y: 0.1,
+    w: 0.56,
+    h: 0.82,
+    alt: 'Дом с деревянной обшивкой и панорамным остеклением в вечернем свете',
+  } as RenderCrop,
+} as const
