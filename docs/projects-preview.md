@@ -10,6 +10,8 @@
 | --- | --- |
 | `hero` | `monumental` (по умолчанию), `living` |
 | `projects` | `gallery` (по умолчанию), `editorial`, `living`, `showroom`, `cinematic`, `featured` |
+| `advantages` | варианты секции «Преимущества» — см. `docs/advantages-preview.md` |
+| `panel=off` | скрыть панель стенда целиком (Shift+P — показать или скрыть) |
 | `data` (только dev) | `sparse` — два проекта, `empty` — ни одного; проверка узких и пустых подборок |
 
 Устройство стенда:

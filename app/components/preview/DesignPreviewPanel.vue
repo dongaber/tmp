@@ -1,40 +1,89 @@
 <script setup lang="ts">
 /**
- * Служебная панель стенда /design-preview: два независимых переключателя
- * (Hero и «Проекты») и, в dev, набор данных для крайних случаев.
+ * Служебная панель стенда /design-preview: независимые переключатели
+ * Hero, «Проекты», «Преимущества» и, в dev, наборы данных для крайних случаев.
  * position: fixed — не участвует в потоке и не влияет на композицию.
+ * «Свернуть» оставляет маленькую кнопку, «Скрыть» убирает панель целиком
+ * (вернуть — Shift+P или убрать ?panel=off из адреса).
  * В production не монтируется (см. страницу).
  */
-import { nextTick, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import {
+  PREVIEW_ADVANTAGES,
   PREVIEW_DATASETS,
   PREVIEW_HEROES,
+  PREVIEW_LEGAL,
   PREVIEW_PROJECTS,
+  type PreviewAdvantagesId,
   type PreviewDatasetId,
   type PreviewHeroId,
+  type PreviewLegalId,
   type PreviewProjectsId,
 } from '~/data/design-preview'
 
 const hero = defineModel<PreviewHeroId>('hero', { required: true })
 const projects = defineModel<PreviewProjectsId>('projects', { required: true })
+const advantages = defineModel<PreviewAdvantagesId>('advantages', { required: true })
 const dataset = defineModel<PreviewDatasetId>('dataset', { required: true })
-defineProps<{ showDataset: boolean }>()
+const legal = defineModel<PreviewLegalId>('legal', { required: true })
+const props = defineProps<{ showDataset: boolean }>()
+const emit = defineEmits<{ hide: [] }>()
 
 const collapsed = ref(false)
 
+interface Row {
+  id: string
+  label: string
+  options: readonly { id: string; label: string }[]
+  /** Номера вместо названий на узких экранах. */
+  numbered?: boolean
+  get: () => string
+  set: (id: string) => void
+}
+
+const rows = computed<Row[]>(() => {
+  const list: Row[] = [
+    { id: 'hero', label: 'Hero', options: PREVIEW_HEROES, get: () => hero.value, set: (v) => (hero.value = v as PreviewHeroId) },
+    {
+      id: 'projects',
+      label: 'Проекты',
+      options: PREVIEW_PROJECTS,
+      numbered: true,
+      get: () => projects.value,
+      set: (v) => (projects.value = v as PreviewProjectsId),
+    },
+    {
+      id: 'advantages',
+      label: 'Преим.',
+      options: PREVIEW_ADVANTAGES,
+      numbered: true,
+      get: () => advantages.value,
+      set: (v) => (advantages.value = v as PreviewAdvantagesId),
+    },
+  ]
+  if (props.showDataset) {
+    list.push(
+      { id: 'data', label: 'Данные', options: PREVIEW_DATASETS, get: () => dataset.value, set: (v) => (dataset.value = v as PreviewDatasetId) },
+      { id: 'legal', label: 'Сноски', options: PREVIEW_LEGAL, get: () => legal.value, set: (v) => (legal.value = v as PreviewLegalId) },
+    )
+  }
+  return list
+})
+
 /** Радиогруппа со стрелками: фокус двигается вместе с выбором. */
-function onKeydown<T extends string>(event: KeyboardEvent, list: readonly { id: T }[], current: T, set: (id: T) => void) {
+function onKeydown(event: KeyboardEvent, row: Row) {
   const keys = ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End']
   if (!keys.includes(event.key)) return
   event.preventDefault()
-  const i = list.findIndex((v) => v.id === current)
+  const list = row.options
+  const i = list.findIndex((v) => v.id === row.get())
   const last = list.length - 1
   let next = i
   if (event.key === 'Home') next = 0
   else if (event.key === 'End') next = last
   else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = i === last ? 0 : i + 1
   else next = i === 0 ? last : i - 1
-  set(list[next]!.id)
+  row.set(list[next]!.id)
   const group = event.currentTarget as HTMLElement
   nextTick(() => (group.querySelectorAll<HTMLElement>('[role="radio"]')[next])?.focus())
 }
@@ -42,85 +91,48 @@ function onKeydown<T extends string>(event: KeyboardEvent, list: readonly { id: 
 
 <template>
   <aside class="dpp" :class="{ 'is-collapsed': collapsed }" aria-label="Стенд сравнения (только для разработки)">
-    <button
-      type="button"
-      class="dpp__toggle"
-      :aria-expanded="!collapsed"
-      aria-controls="dpp-body"
-      @click="collapsed = !collapsed"
-    >
-      <span aria-hidden="true">{{ collapsed ? '◧' : '×' }}</span>
-      <span class="doma-sr-only">{{ collapsed ? 'Показать панель' : 'Свернуть панель' }}</span>
-    </button>
+    <div class="dpp__tools">
+      <button
+        type="button"
+        class="dpp__toggle"
+        :aria-expanded="!collapsed"
+        aria-controls="dpp-body"
+        @click="collapsed = !collapsed"
+      >
+        <span aria-hidden="true">{{ collapsed ? '◧' : '–' }}</span>
+        <span class="doma-sr-only">{{ collapsed ? 'Показать панель' : 'Свернуть панель' }}</span>
+      </button>
+      <button type="button" class="dpp__toggle" title="Скрыть панель (вернуть — Shift+P)" @click="emit('hide')">
+        <span aria-hidden="true">×</span>
+        <span class="doma-sr-only">Скрыть панель полностью. Вернуть — Shift+P</span>
+      </button>
+    </div>
 
     <div v-show="!collapsed" id="dpp-body" class="dpp__body">
-      <div class="dpp__row">
-        <span :id="'dpp-hero'" class="dpp__label">Hero</span>
+      <div v-for="row in rows" :key="row.id" class="dpp__row">
+        <span :id="`dpp-${row.id}`" class="dpp__label">{{ row.label }}</span>
         <div
           class="dpp__group"
           role="radiogroup"
-          aria-labelledby="dpp-hero"
-          @keydown="onKeydown($event, PREVIEW_HEROES, hero, (id) => (hero = id))"
+          :aria-labelledby="`dpp-${row.id}`"
+          @keydown="onKeydown($event, row)"
         >
           <button
-            v-for="v in PREVIEW_HEROES"
+            v-for="(v, i) in row.options"
             :key="v.id"
             type="button"
             role="radio"
             class="dpp__option"
-            :aria-checked="hero === v.id"
-            :tabindex="hero === v.id ? 0 : -1"
-            @click="hero = v.id"
-          >
-            {{ v.label }}
-          </button>
-        </div>
-      </div>
-
-      <div class="dpp__row">
-        <span id="dpp-projects" class="dpp__label">Проекты</span>
-        <div
-          class="dpp__group"
-          role="radiogroup"
-          aria-labelledby="dpp-projects"
-          @keydown="onKeydown($event, PREVIEW_PROJECTS, projects, (id) => (projects = id))"
-        >
-          <button
-            v-for="(v, i) in PREVIEW_PROJECTS"
-            :key="v.id"
-            type="button"
-            role="radio"
-            class="dpp__option"
-            :aria-checked="projects === v.id"
-            :tabindex="projects === v.id ? 0 : -1"
+            :aria-checked="row.get() === v.id"
+            :tabindex="row.get() === v.id ? 0 : -1"
             :title="v.label"
-            @click="projects = v.id"
+            @click="row.set(v.id)"
           >
-            <span class="dpp__num" aria-hidden="true">{{ i + 1 }}</span>
-            <span class="dpp__name">{{ v.label }}</span>
-          </button>
-        </div>
-      </div>
-
-      <div v-if="showDataset" class="dpp__row">
-        <span id="dpp-data" class="dpp__label">Данные</span>
-        <div
-          class="dpp__group"
-          role="radiogroup"
-          aria-labelledby="dpp-data"
-          @keydown="onKeydown($event, PREVIEW_DATASETS, dataset, (id) => (dataset = id))"
-        >
-          <button
-            v-for="v in PREVIEW_DATASETS"
-            :key="v.id"
-            type="button"
-            role="radio"
-            class="dpp__option"
-            :aria-checked="dataset === v.id"
-            :tabindex="dataset === v.id ? 0 : -1"
-            @click="dataset = v.id"
-          >
-            {{ v.label }}
+            <template v-if="row.numbered">
+              <span class="dpp__num" aria-hidden="true">{{ i + 1 }}</span>
+              <span class="dpp__name">{{ v.label }}</span>
+            </template>
+            <template v-else>{{ v.label }}</template>
           </button>
         </div>
       </div>
@@ -147,6 +159,15 @@ function onKeydown<T extends string>(event: KeyboardEvent, list: readonly { id: 
   font: 500 12px/1 ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   transform: translateX(-50%);
   contain: layout paint;
+}
+
+.dpp__tools {
+  display: grid;
+  gap: 2px;
+}
+
+.dpp.is-collapsed .dpp__tools {
+  grid-auto-flow: column;
 }
 
 .dpp__body {
