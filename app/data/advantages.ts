@@ -133,3 +133,54 @@ export const ADVANTAGES_MONUMENTAL_COPY = {
     materials: { display: 'Премиальные', caption: 'Материалы' },
   } as Record<string, { display?: string; caption?: string }>,
 } as const
+
+/** Кадр из рендера: область в долях исходного изображения (x, y, ширина, высота). */
+export interface RenderCrop {
+  render: string
+  x: number
+  y: number
+  w: number
+  h: number
+  alt?: string
+}
+
+/**
+ * Подача для варианта Living Values: две смысловые части и кадры.
+ * ВРЕМЕННЫЕ кадры — фрагменты рендеров дома из Hero (public/images/hero).
+ * Для финала нужны фотографии: дом с деревянной отделкой при естественном
+ * свете, лист проекта, деталь готового дома, фактура материалов.
+ */
+export const ADVANTAGES_LIVING_COPY = {
+  eyebrow: 'Почему выбирают нас',
+  title: 'Хороший дом начинается с доверия',
+  lead: 'Комфортные условия сотрудничества и внимание к каждой детали строительства',
+  parts: {
+    finance: { num: '01', title: 'Строить проще' },
+    construction: { num: '02', title: 'Строить с уверенностью' },
+  },
+  cards: {
+    postpay: { caption: 'Платите за результат' },
+    installment: { caption: 'Рассрочка от застройщика' },
+    'family-mortgage': { caption: 'Семейная ипотека до 30\u00a0лет' },
+    'preferential-mortgage': { caption: 'Льготная ипотека' },
+    documentation: { caption: 'Строго по проектной документации' },
+    warranty: { caption: 'Гарантия' },
+    materials: { caption: 'Премиальные материалы' },
+  } as Record<string, { caption?: string }>,
+  /** Атмосферный кадр части 01. */
+  financePhoto: {
+    render: 'house-lifestyle',
+    x: 0.08,
+    y: 0.12,
+    w: 0.42,
+    h: 0.8,
+    alt: 'Дом с деревянной обшивкой, панорамным остеклением и террасой в тёплом вечернем свете',
+  } as RenderCrop,
+  /** Кадры части 02 по id преимущества. Область за пределами 0…1 даёт поля вокруг изображения. */
+  media: {
+    // лист целиком с полями: область шире кадра на 5–8% с каждой стороны
+    documentation: { render: 'house-wireframe', x: -0.05, y: -0.08, w: 1.1, h: 1.16 },
+    warranty: { render: 'house-realistic', x: 0.6, y: 0.4, w: 0.2, h: 0.34 },
+    materials: { render: 'house-frame', x: 0.32, y: 0.24, w: 0.26, h: 0.46 },
+  } as Record<string, RenderCrop>,
+} as const
