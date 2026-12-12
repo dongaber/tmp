@@ -114,3 +114,22 @@ export const ADVANTAGES_BENTO_COPY = {
     materials: { headline: 'Премиальные материалы' },
   } as Record<string, { headline?: string; caption?: string; accent?: string }>,
 } as const
+
+/**
+ * Подача для варианта Monumental Numbers: типографический плакат
+ * в три уровня. display — крупное слово вместо числа, caption — подпись.
+ */
+export const ADVANTAGES_MONUMENTAL_COPY = {
+  eyebrow: 'Преимущества работы с нами',
+  title: 'Уверенность в каждом решении',
+  statement: ['Сначала результат.', 'Потом оплата.'],
+  cards: {
+    postpay: { caption: 'Постоплата — платите за результат' },
+    installment: { caption: 'Рассрочка от застройщика' },
+    'family-mortgage': { caption: 'Семейная ипотека до 30 лет' },
+    'preferential-mortgage': { caption: 'Льготная ипотека' },
+    warranty: { caption: 'Гарантия' },
+    documentation: { display: 'По проекту', caption: 'Строго по проектной документации' },
+    materials: { display: 'Премиальные', caption: 'Материалы' },
+  } as Record<string, { display?: string; caption?: string }>,
+} as const
