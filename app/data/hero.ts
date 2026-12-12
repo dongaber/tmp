@@ -8,6 +8,8 @@
  * с заказчиком (см. docs/hero-preview.md).
  */
 
+import { TECHNOLOGIES } from '~/data/technologies'
+
 export const HERO_VARIANTS = [
   { id: 'monumental', label: 'Monumental' },
   { id: 'blueprint', label: 'Blueprint' },
@@ -145,7 +147,8 @@ export const HERO_NAV = [
   { label: 'Контакты', href: '#contact' },
 ] as const
 
-export const HERO_TECHNOLOGIES = ['Газосиликатный блок', 'Сухой строганый брус', 'Каркасная технология'] as const
+/** Подписи технологий — из общего источника (data/technologies.ts). */
+export const HERO_TECHNOLOGIES = TECHNOLOGIES.map((t) => t.label)
 
 /** ЗАГЛУШКА: текст философии нужно утвердить. */
 export const HERO_PHILOSOPHY = {
