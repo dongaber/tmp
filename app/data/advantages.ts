@@ -95,3 +95,22 @@ export const ADVANTAGES_COPY = {
   title: 'Преимущества работы с нами',
   notesLabel: 'Пояснения',
 } as const
+
+/**
+ * Подача для варианта Bento (Architectural Bento): заголовки карточек
+ * и шапка секции из брифа варианта. Условия и числа — из ADVANTAGES.
+ */
+export const ADVANTAGES_BENTO_COPY = {
+  eyebrow: 'Наши преимущества',
+  title: ['Строим дома.', 'Создаём уверенность'],
+  lead: 'Продуманный подход к строительству — от финансовых условий до качества каждой детали',
+  cards: {
+    postpay: { headline: 'Сначала результат', caption: 'Постоплата — платите за результат' },
+    installment: { caption: 'Рассрочка от застройщика' },
+    'family-mortgage': { accent: 'до 30 лет', caption: 'Семейная ипотека' },
+    'preferential-mortgage': { caption: 'Льготная ипотека' },
+    documentation: { headline: 'Точность в каждой детали', caption: 'Строго по проектной документации' },
+    warranty: { caption: 'Лет гарантии' },
+    materials: { headline: 'Премиальные материалы' },
+  } as Record<string, { headline?: string; caption?: string; accent?: string }>,
+} as const
