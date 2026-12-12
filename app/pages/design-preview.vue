@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * /design-preview — сравнение сочетаний Hero × «Проекты» × «Преимущества»
- * (2 × 6 × 5 = 60).
+ * /design-preview — сравнение сочетаний Hero × «Проекты» × «Преимущества» ×
+ * «Карта готовых домов» (2 × 6 × 5 × 5 = 300).
  *
- * - Комбинация в URL: ?hero=monumental&projects=gallery&advantages=bento;
+ * - Комбинация в URL: ?hero=monumental&projects=gallery&advantages=bento&completedHouses=atlas;
  *   SSR сразу рендерит её, любую комбинацию можно открыть по прямой ссылке.
  * - Смена варианта = смена :key: прежний компонент размонтируется вместе
  *   с анимациями и обработчиками.
@@ -11,7 +11,11 @@
  * - Панель монтируется только в dev или при NUXT_PUBLIC_DESIGN_PREVIEW_PANEL=true.
  *   ?panel=off скрывает панель целиком (Shift+P — показать/скрыть).
  *   В dev доступны ?data=sparse|empty — узкие и пустые подборки проектов —
- *   и ?legal=demo — демо-сноски к финансовым условиям.
+ *   и ?legal=demo — демо-сноски к финансовым условиям,
+ *   ?houses=empty|error|slow — состояния «Карты готовых домов»,
+ *   ?map=schematic — схема вместо Яндекс Карт.
+ * - «Карта готовых домов» на стенде работает на явно помеченном демо-наборе
+ *   (сервер отдаёт его только в dev или при включённой панели стенда).
  */
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, watch, type Component } from 'vue'
 import { useHead, useRoute, useRouter, useRuntimeConfig } from '#imports'
@@ -21,15 +25,22 @@ import { HOUSE_PROJECTS } from '~/data/projects'
 import { ADVANTAGES } from '~/data/advantages'
 import {
   PREVIEW_ADVANTAGES,
+  PREVIEW_COMPLETED_HOUSES,
   PREVIEW_HEROES,
   PREVIEW_PROJECTS,
   isPreviewAdvantages,
+  isPreviewCompletedHouses,
   isPreviewDataset,
+  isPreviewHousesState,
+  isPreviewMapProvider,
   isPreviewHero,
   isPreviewLegal,
   isPreviewProjects,
   type PreviewAdvantagesId,
+  type PreviewCompletedHousesId,
   type PreviewDatasetId,
+  type PreviewHousesStateId,
+  type PreviewMapProviderId,
   type PreviewHeroId,
   type PreviewLegalId,
   type PreviewProjectsId,
@@ -57,6 +68,14 @@ const advantageSections: Record<PreviewAdvantagesId, Component> = {
   confidence: defineAsyncComponent(() => import('~/components/advantages/AdvantagesConfidence.vue')),
 }
 
+const completedHousesSections: Record<PreviewCompletedHousesId, Component> = {
+  architectural: defineAsyncComponent(() => import('~/components/completed-houses/CompletedHousesMapSplit.vue')),
+  immersive: defineAsyncComponent(() => import('~/components/completed-houses/CompletedHousesImmersive.vue')),
+  living: defineAsyncComponent(() => import('~/components/completed-houses/CompletedHousesLiving.vue')),
+  atlas: defineAsyncComponent(() => import('~/components/completed-houses/CompletedHousesAtlas.vue')),
+  collection: defineAsyncComponent(() => import('~/components/completed-houses/CompletedHousesCollection.vue')),
+}
+
 const DesignPreviewPanel = defineAsyncComponent(() => import('~/components/preview/DesignPreviewPanel.vue'))
 
 const route = useRoute()
@@ -66,7 +85,7 @@ const config = useRuntimeConfig()
 const showPanel = import.meta.dev || config.public.designPreviewPanel === true
 const allowDataset = import.meta.dev
 
-const OPTIONAL_KEYS = ['data', 'legal', 'panel']
+const OPTIONAL_KEYS = ['data', 'legal', 'panel', 'houses', 'map']
 
 function queryModel<T extends string>(key: string, guard: (v: unknown) => v is T, fallback: T) {
   return computed<T>({
@@ -84,6 +103,11 @@ const projects = queryModel<PreviewProjectsId>('projects', isPreviewProjects, 'g
 const advantages = queryModel<PreviewAdvantagesId>('advantages', isPreviewAdvantages, 'bento')
 const dataset = queryModel<PreviewDatasetId>('data', isPreviewDataset, 'full')
 const legal = queryModel<PreviewLegalId>('legal', isPreviewLegal, 'none')
+const completedHouses = queryModel<PreviewCompletedHousesId>('completedHouses', isPreviewCompletedHouses, 'architectural')
+const housesState = queryModel<PreviewHousesStateId>('houses', isPreviewHousesState, 'demo')
+const mapProvider = queryModel<PreviewMapProviderId>('map', isPreviewMapProvider, 'auto')
+/** Состояния API проверяются только в dev. */
+const housesSimulate = computed(() => (allowDataset && housesState.value !== 'demo' ? housesState.value : undefined))
 const panel = queryModel<'on' | 'off'>('panel', (v): v is 'on' | 'off' => v === 'on' || v === 'off', 'on')
 
 /**
@@ -124,7 +148,7 @@ const label = (list: readonly { id: string; label: string }[], id: string) => li
 
 useHead({
   title: () =>
-    `${label(PREVIEW_HEROES, hero.value)} + ${label(PREVIEW_PROJECTS, projects.value)} + ${label(PREVIEW_ADVANTAGES, advantages.value)} — ДОМА`,
+    `${label(PREVIEW_HEROES, hero.value)} + ${label(PREVIEW_PROJECTS, projects.value)} + ${label(PREVIEW_ADVANTAGES, advantages.value)} + ${label(PREVIEW_COMPLETED_HOUSES, completedHouses.value)} — ДОМА`,
   htmlAttrs: { lang: 'ru' },
   bodyAttrs: { class: 'design-preview-body' },
   meta: [{ name: 'robots', content: 'noindex, nofollow' }],
@@ -158,6 +182,15 @@ useHead({
         :advantages="advantageData"
       />
 
+      <component
+        :is="completedHousesSections[completedHouses]"
+        id="completed-houses"
+        :key="`completed-houses-${completedHouses}-${housesState}-${mapProvider}`"
+        demo
+        :simulate="housesSimulate"
+        :provider="mapProvider"
+      />
+
       <section id="about" class="design-preview__stub" aria-labelledby="dp-about-title">
         <div class="design-preview__stub-inner">
           <p class="design-preview__kicker">Заглушка стенда</p>
@@ -177,6 +210,9 @@ useHead({
       v-model:hero="hero"
       v-model:projects="projects"
       v-model:advantages="advantages"
+      v-model:completed-houses="completedHouses"
+      v-model:houses-state="housesState"
+      v-model:map-provider="mapProvider"
       v-model:dataset="dataset"
       v-model:legal="legal"
       :show-dataset="allowDataset"

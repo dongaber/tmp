@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * Служебная панель стенда /design-preview: независимые переключатели
- * Hero, «Проекты», «Преимущества» и, в dev, наборы данных для крайних случаев.
+ * Hero, «Проекты», «Преимущества», «Карта готовых домов», провайдер карты и,
+ * в dev, наборы данных и состояния API для крайних случаев.
  * position: fixed — не участвует в потоке и не влияет на композицию.
  * «Свернуть» оставляет маленькую кнопку, «Скрыть» убирает панель целиком
  * (вернуть — Shift+P или убрать ?panel=off из адреса).
@@ -10,12 +11,18 @@
 import { computed, nextTick, ref } from 'vue'
 import {
   PREVIEW_ADVANTAGES,
+  PREVIEW_COMPLETED_HOUSES,
   PREVIEW_DATASETS,
+  PREVIEW_HOUSES_STATES,
+  PREVIEW_MAP_PROVIDERS,
   PREVIEW_HEROES,
   PREVIEW_LEGAL,
   PREVIEW_PROJECTS,
   type PreviewAdvantagesId,
+  type PreviewCompletedHousesId,
   type PreviewDatasetId,
+  type PreviewHousesStateId,
+  type PreviewMapProviderId,
   type PreviewHeroId,
   type PreviewLegalId,
   type PreviewProjectsId,
@@ -24,6 +31,9 @@ import {
 const hero = defineModel<PreviewHeroId>('hero', { required: true })
 const projects = defineModel<PreviewProjectsId>('projects', { required: true })
 const advantages = defineModel<PreviewAdvantagesId>('advantages', { required: true })
+const completedHouses = defineModel<PreviewCompletedHousesId>('completedHouses', { required: true })
+const housesState = defineModel<PreviewHousesStateId>('housesState', { required: true })
+const mapProvider = defineModel<PreviewMapProviderId>('mapProvider', { required: true })
 const dataset = defineModel<PreviewDatasetId>('dataset', { required: true })
 const legal = defineModel<PreviewLegalId>('legal', { required: true })
 const props = defineProps<{ showDataset: boolean }>()
@@ -60,11 +70,33 @@ const rows = computed<Row[]>(() => {
       get: () => advantages.value,
       set: (v) => (advantages.value = v as PreviewAdvantagesId),
     },
+    {
+      id: 'completed-houses',
+      label: 'Дома',
+      options: PREVIEW_COMPLETED_HOUSES,
+      numbered: true,
+      get: () => completedHouses.value,
+      set: (v) => (completedHouses.value = v as PreviewCompletedHousesId),
+    },
+    {
+      id: 'map',
+      label: 'Карта',
+      options: PREVIEW_MAP_PROVIDERS,
+      get: () => mapProvider.value,
+      set: (v) => (mapProvider.value = v as PreviewMapProviderId),
+    },
   ]
   if (props.showDataset) {
     list.push(
       { id: 'data', label: 'Данные', options: PREVIEW_DATASETS, get: () => dataset.value, set: (v) => (dataset.value = v as PreviewDatasetId) },
       { id: 'legal', label: 'Сноски', options: PREVIEW_LEGAL, get: () => legal.value, set: (v) => (legal.value = v as PreviewLegalId) },
+      {
+        id: 'houses',
+        label: 'Дома·API',
+        options: PREVIEW_HOUSES_STATES,
+        get: () => housesState.value,
+        set: (v) => (housesState.value = v as PreviewHousesStateId),
+      },
     )
   }
   return list

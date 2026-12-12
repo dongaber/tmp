@@ -11,6 +11,8 @@
 | `hero` | `monumental` (по умолчанию), `living` |
 | `projects` | `gallery` (по умолчанию), `editorial`, `living`, `showroom`, `cinematic`, `featured` |
 | `advantages` | варианты секции «Преимущества» — см. `docs/advantages-preview.md` |
+| `completedHouses` | варианты секции «Карта готовых домов» — см. `docs/completed-houses-preview.md` |
+| `houses=empty\|error\|slow`, `map=schematic` | (dev) состояния API «Готовых домов» и схема вместо Яндекс Карт |
 | `panel=off` | скрыть панель стенда целиком (Shift+P — показать или скрыть) |
 | `data` (только dev) | `sparse` — два проекта, `empty` — ни одного; проверка узких и пустых подборок |
 

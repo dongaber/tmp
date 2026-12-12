@@ -4,7 +4,13 @@ export default defineNuxtConfig({
   devtools: { enabled: true },
 
   runtimeConfig: {
+    // Только сервер: адрес приёма заявок (CRM/почта). NUXT_LEADS_WEBHOOK_URL
+    leadsWebhookUrl: '',
     public: {
+      // Клиентский ключ Яндекс Карт JS API 3.0: NUXT_PUBLIC_YANDEX_MAPS_API_KEY.
+      // Ключ публичный по природе — ограничьте его по HTTP Referer
+      // (разрешённым доменам) в Кабинете разработчика. Пусто — схема без SDK.
+      yandexMapsApiKey: '',
       // Переключатель концепций Hero в production скрыт.
       // Для стенда сравнения можно включить: NUXT_PUBLIC_HERO_SWITCHER=true
       heroSwitcher: false,
