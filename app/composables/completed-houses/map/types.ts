@@ -47,6 +47,8 @@ export interface MapAdapterOptions {
   reducedMotion: boolean
   /** Перемещение одним пальцем/мышью сразу доступно (desktop) или после активации (touch). */
   interactive: boolean
+  /** Приглушённая картография: обесцвеченная схема, светлые дороги, без POI. */
+  muted?: boolean
   /** Положение атрибуции провайдера, если её место занято интерфейсом. */
   copyrightsPosition?: 'bottom right' | 'bottom left' | 'top right' | 'top left'
   /** Отрисовать маркер в элемент (общий Vue-компонент CompletedHouseMarker). */

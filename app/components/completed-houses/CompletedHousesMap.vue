@@ -39,6 +39,8 @@ const props = withDefaults(
     padding?: number | [number, number, number, number]
     /** schematic — принудительно схема (стенд). */
     provider?: 'auto' | 'schematic'
+    /** Приглушённая картография (только Яндекс; схема и так монохромна). */
+    muted?: boolean
     /** Превью объекта при наведении на маркер (desktop). */
     previews?: boolean
     /**
@@ -141,6 +143,7 @@ async function start() {
       reducedMotion: reduced,
       interactive: !coarse.value,
       copyrightsPosition: props.copyrightsPosition,
+      muted: props.muted,
       mountMarker,
       unmountMarker,
       onSelect: (id) => emit('select', id),

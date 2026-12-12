@@ -5,10 +5,11 @@
  * через render() в DOM-элемент YMapMarker (см. CompletedHousesMap).
  * Точка привязки — центр маркера (translate -50% -50%).
  */
+import { computed } from 'vue'
 import type { MarkerPreview } from '~/composables/completed-houses/map/types'
 import ProjectPicture from '~/components/projects/ProjectPicture.vue'
 
-export type MarkerAppearance = 'index' | 'pin' | 'glow' | 'home'
+export type MarkerAppearance = 'index' | 'pin' | 'glow' | 'home' | 'atlas'
 
 const props = withDefaults(
   defineProps<{
@@ -30,6 +31,11 @@ const aria = () =>
   props.kind === 'cluster'
     ? `${props.title}. ${props.label} — приблизить`
     : `${props.title}${props.visitAvailable ? ', можно посетить' : ''}`
+/** Порядковый номер → задержка появления (последовательная «прорисовка» маркеров). */
+const order = computed(() => {
+  const n = Number.parseInt(props.label, 10)
+  return props.kind === 'house' && Number.isFinite(n) ? Math.min(n, 20) : 0
+})
 </script>
 
 <template>
@@ -40,6 +46,7 @@ const aria = () =>
     :aria-label="aria()"
     :aria-pressed="kind === 'house' ? active : undefined"
     :title="kind === 'house' && !preview ? title : undefined"
+    :style="order ? { '--chm-n': order } : undefined"
     @click.stop="emit('select')"
   >
     <!-- home — силуэт дома; точка привязки — середина основания -->
@@ -118,6 +125,7 @@ const aria = () =>
 /* появление (в т. ч. после смены фильтра) */
 .chm {
   animation: chm-in 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--chm-n, 0) * 60ms);
 }
 
 @keyframes chm-in {
@@ -326,8 +334,54 @@ const aria = () =>
   border-radius: 2px;
 }
 
+/* atlas — тонкий круг с моноширинным номером; активный — графитовый */
+.chm--atlas .chm__body {
+  min-inline-size: 1.9rem;
+  block-size: 1.9rem;
+  padding-inline: 0.3rem;
+  border: 1px solid #242824;
+  border-radius: 999px;
+  background: #f5f3ee;
+  color: #242824;
+  font-family: 'JetBrains Mono Variable', 'JetBrains Mono', var(--doma-font-mono);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  box-shadow: 0 0 0 3px rgb(245 243 238 / 0.7);
+}
+
+.chm--atlas.chm--cluster .chm__body {
+  min-inline-size: 2.4rem;
+  block-size: 2.4rem;
+  border-style: dashed;
+  background: rgb(245 243 238 / 0.92);
+  box-shadow: none;
+}
+
+.chm--atlas.is-visit.chm--house .chm__body::after {
+  content: '';
+  position: absolute;
+  inset-block-start: -2px;
+  inset-inline-end: -2px;
+  inline-size: 0.45rem;
+  block-size: 0.45rem;
+  border: 1.5px solid #f5f3ee;
+  border-radius: 50%;
+  background: #68725b;
+}
+
+.chm--atlas .chm__body {
+  position: relative;
+}
+
+.chm.chm--atlas.is-active .chm__body {
+  border-color: #242824;
+  background: #242824;
+  color: #f5f3ee;
+  box-shadow: 0 0 0 4px rgb(104 114 91 / 0.45);
+}
+
 /* можно посетить — акцентная обводка */
-.chm.is-visit.chm--house:not(.chm--pin) .chm__body {
+.chm.is-visit.chm--house:not(.chm--pin, .chm--atlas) .chm__body {
   box-shadow: 0 0 0 2px var(--c-accent), 0 0 0 5px var(--c-ring);
 }
 

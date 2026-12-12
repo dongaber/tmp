@@ -1,180 +1,247 @@
 <script setup lang="ts">
 /**
- * Geographic Atlas — редакционный атлас: широкая полоса карты, под ней
- * алфавитный указатель населённых пунктов с номерами, технологией,
- * площадью, годом и приблизительными координатами. Строка раскрывается
- * на месте: галерея + карточка объекта. Выбор на карте раскрывает строку
- * и показывает под картой ссылку «к записи в атласе» — страница сама
- * не прокручивается.
- * Мобильные: строки указателя становятся карточками.
+ * Geographic Atlas — «От проекта к реальности».
+ *
+ * Swiss-сетка: шапка с крупными показателями (считаются из опубликованного
+ * набора, а не задаются вручную), строка фильтров по технологии, затем
+ * «экспозиция» — карта 8/12 в рамке с техническими линиями и индекс
+ * объектов 4/12, сгруппированный по регионам («01 / Название»,
+ * пункт и технология моноширинным). Наведение на строку индекса
+ * подсвечивает маркер; клик по строке или маркеру открывает панель объекта
+ * поверх индекса (desktop) или выдвижную панель снизу (мобильные).
+ *
+ * Картография приглушённая (muted), атрибуция провайдера сохраняется.
  */
-import { computed, nextTick, useId } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import type { CompletedHouse } from '#shared/types/completed-house'
+import type { TechnologyFilter } from '~/types/project'
 import { COMPLETED_HOUSES_COPY as COPY, COMPLETED_HOUSES_VARIANT_COPY } from '~/data/completed-houses'
-import {
-  formatCoords,
-  technologyShortOf,
-  useCompletedHouses,
-} from '~/composables/completed-houses/useCompletedHouses'
+import { plural } from '~/composables/projects/format'
+import { technologyShortOf, useCompletedHouses, useWide } from '~/composables/completed-houses/useCompletedHouses'
+import { useInView } from '~/composables/advantages/useInView'
 import CompletedHousesMap from '~/components/completed-houses/CompletedHousesMap.vue'
 import CompletedHouseFilters from '~/components/completed-houses/CompletedHouseFilters.vue'
 import CompletedHouseDetails from '~/components/completed-houses/CompletedHouseDetails.vue'
-import CompletedHouseGallery from '~/components/completed-houses/CompletedHouseGallery.vue'
+import CompletedHouseDrawer from '~/components/completed-houses/CompletedHouseDrawer.vue'
 import CompletedHouseVisitForm from '~/components/completed-houses/CompletedHouseVisitForm.vue'
 import CompletedHousesStatus from '~/components/completed-houses/CompletedHousesStatus.vue'
 
 const props = defineProps<{ demo?: boolean; simulate?: string; provider?: 'auto' | 'schematic' }>()
 const V = COMPLETED_HOUSES_VARIANT_COPY.atlas
+const FILTER_LABELS: Partial<Record<TechnologyFilter, string>> = {
+  all: 'Все технологии',
+  'aerated-concrete': 'Газосиликатный блок',
+  'solid-timber': 'Сухой строганый брус',
+  'timber-frame': 'Каркасные дома',
+}
 const uid = useId()
 
 const m = useCompletedHouses({ demo: () => props.demo, simulate: () => props.simulate })
-const { filtered, state, active, activeId, technology, visitOnly } = m
+const { houses, filtered, state, active, activeId, technology, visitOnly } = m
+const wide = useWide()
 
-const labels = computed(() => Object.fromEntries(m.houses.value.map((h) => [h.id, m.numberOf(h.id)])))
+/* ---------- Показатели: только из опубликованного набора ---------- */
+const stats = computed(() => {
+  const list = houses.value
+  if (!list.length) return []
+  const regions = new Set(list.map((h) => h.region)).size
+  const visits = list.filter((h) => h.visitAvailable).length
+  return [
+    { value: list.length, label: plural(list.length, ['дом в атласе', 'дома в атласе', 'домов в атласе']) },
+    { value: regions, label: plural(regions, ['регион', 'региона', 'регионов']) + ' строительства' },
+    { value: visits, label: 'можно посетить' },
+  ]
+})
 
-/** Алфавитный указатель: буква → дома. */
-const groups = computed(() => {
-  const sorted = [...filtered.value].sort((a, b) => a.locality.localeCompare(b.locality, 'ru'))
-  const out: { letter: string; items: CompletedHouse[] }[] = []
+/* ---------- Номера и индекс ---------- */
+/** Номер в общем наборе (стабилен при фильтрации): «01». */
+const num = (id: string) => m.numberOf(id)
+const labels = computed(() => Object.fromEntries(houses.value.map((h) => [h.id, num(h.id)])))
+
+/** Индекс: регионы в порядке первого номера, внутри — по номеру. */
+const index = computed(() => {
+  const sorted = [...filtered.value].sort((a, b) => Number(num(a.id)) - Number(num(b.id)))
+  const out: { region: string; items: CompletedHouse[] }[] = []
   for (const h of sorted) {
-    const letter = h.locality.charAt(0).toUpperCase()
-    const g = out.at(-1)
-    if (g && g.letter === letter) g.items.push(h)
-    else out.push({ letter, items: [h] })
+    const g = out.find((x) => x.region === h.region)
+    if (g) g.items.push(h)
+    else out.push({ region: h.region, items: [h] })
   }
   return out
 })
 
-const regions = computed(() => [...new Set(m.houses.value.map((h) => h.region))])
-
-const rowId = (id: string) => `${uid}-row-${id}`
-const panelId = (id: string) => `${uid}-panel-${id}`
-
-function toggle(id: string) {
-  m.select(activeId.value === id ? null : id, 'list')
+/* ---------- Наведение и выбор ---------- */
+const hoverId = ref<string | null>(null)
+const itemEl = (id: string) => document.getElementById(`${uid}-item-${id}`)
+const panel = ref<HTMLElement | null>(null)
+function open(id: string, source: 'list' | 'map') {
+  m.select(id, source)
 }
 
-async function goToEntry() {
-  if (!active.value) return
+/** Закрыть панель; фокус — на строку индекса показанного объекта. */
+function close() {
+  const id = activeId.value
+  m.select(null, 'list')
+  nextTick(() => id && itemEl(id)?.focus({ preventScroll: true }))
+}
+
+// desktop: при открытии фокус — в панель (кнопка «Индекс ×»)
+watch(activeId, async (id, prev) => {
+  if (!id || !wide.value) return
   await nextTick()
-  const row = document.getElementById(rowId(active.value.id))
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  row?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })
-  row?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
+  panel.value?.querySelector<HTMLElement>('.cat__panel-close')?.focus({ preventScroll: true })
+  if (prev) panel.value?.querySelector('.cat__panel-scroll')?.scrollTo({ top: 0 })
+})
+
+const drawerOpen = computed({
+  get: () => !wide.value && !!active.value,
+  set: (v: boolean) => {
+    if (!v) close()
+  },
+})
+
+function onKey(e: KeyboardEvent) {
+  if (e.key === 'Escape' && active.value && wide.value) close()
 }
+
+/* ---------- Появление ---------- */
+const root = ref<HTMLElement | null>(null)
+const { armed, inView } = useInView(root)
 </script>
 
 <template>
-  <section class="cat" :aria-labelledby="`${uid}-title`">
+  <section
+    ref="root"
+    class="cat"
+    :class="{ 'is-armed': armed, 'is-in': inView, 'has-panel': wide && !!active }"
+    :aria-labelledby="`${uid}-title`"
+    @keydown="onKey"
+  >
     <div class="cat__inner">
+      <!-- ===== Шапка ===== -->
       <header class="cat__head">
-        <div class="cat__head-main">
-          <p class="cat__kicker">{{ V.kicker }}</p>
-          <h2 :id="`${uid}-title`" class="cat__title">{{ V.title }}</h2>
-        </div>
-        <dl class="cat__facts">
-          <div>
-            <dt>Объектов</dt>
-            <dd>{{ m.houses.value.length }}</dd>
-          </div>
-          <div>
-            <dt>Можно посетить</dt>
-            <dd>{{ m.visitCount.value }}</dd>
-          </div>
-          <div v-if="regions.length">
-            <dt>Регион</dt>
-            <dd class="cat__region">{{ regions.join(', ') }}</dd>
+        <p class="cat__eyebrow">{{ V.kicker }}</p>
+        <h2 :id="`${uid}-title`" class="cat__title">{{ V.title }}</h2>
+        <dl v-if="stats.length" class="cat__stats">
+          <div v-for="(s, i) in stats" :key="i" class="cat__stat" :style="{ '--i': i }">
+            <dt class="cat__stat-label">{{ s.label }}</dt>
+            <dd class="cat__stat-value">{{ String(s.value).padStart(2, '0') }}</dd>
           </div>
         </dl>
-        <p class="cat__lead">{{ COPY.lead }} {{ COPY.precision.approximate }}.</p>
-        <p v-if="m.isDemo.value" class="cat__demo">{{ COPY.demo }}</p>
+        <p v-if="m.isDemo.value" class="cat__demo">{{ COPY.demo }}. Показатели посчитаны по демо-набору.</p>
       </header>
 
-      <div class="cat__band">
-        <CompletedHousesMap
-          :houses="filtered"
-          :active-id="activeId"
-          :labels="labels"
-          appearance="index"
-          controls="bottom-left"
-          :padding="72"
-          :provider="provider"
-          @select="m.select($event, 'map')"
-        />
-      </div>
-
-      <div class="cat__selected" aria-live="polite">
-        <button v-if="active && m.lastSource.value === 'map'" type="button" class="cat__jump" @click="goToEntry">
-          <span class="cat__jump-num">{{ labels[active.id] }}</span>
-          {{ active.locality }} — к записи в атласе <span aria-hidden="true">↓</span>
-        </button>
-      </div>
-
+      <!-- ===== Фильтры ===== -->
       <div class="cat__bar">
         <CompletedHouseFilters
           v-model:technology="technology"
           v-model:visit-only="visitOnly"
+          class="cat__filters"
+          variant="mono"
           :options="m.technologyOptions.value"
-          :visit-count="m.visitCount.value"
-          variant="line"
+          :visit-count="0"
+          :option-labels="FILTER_LABELS"
         />
-        <p class="cat__count" aria-live="polite">{{ m.announcement.value }}</p>
+        <p class="cat__count cat__mono" aria-live="polite">{{ m.announcement.value }}</p>
       </div>
 
-      <CompletedHousesStatus :state="state" @retry="m.refresh()" @reset="m.resetFilters()" />
+      <!-- ===== Экспозиция: карта + индекс ===== -->
+      <div class="cat__stage">
+        <figure class="cat__map">
+          <!-- декоративная техническая рамка: прорисовывается при появлении -->
+          <span class="cat__rule cat__rule--t" aria-hidden="true" />
+          <span class="cat__rule cat__rule--l" aria-hidden="true" />
+          <span class="cat__rule cat__rule--b" aria-hidden="true" />
+          <span class="cat__rule cat__rule--r" aria-hidden="true" />
+          <span class="cat__corner cat__mono" aria-hidden="true">N ↑</span>
+          <span class="cat__corner cat__corner--br cat__mono" aria-hidden="true">{{ COPY.privacy }}</span>
 
-      <div v-if="groups.length" class="cat__index">
-        <div class="cat__cols" aria-hidden="true">
-          <span>№</span><span>Населённый пункт</span><span>Технология</span><span>Площадь</span><span>Год</span><span>Координаты ≈</span><span>Показ</span>
-        </div>
+          <div class="cat__map-inner">
+            <CompletedHousesMap
+              :houses="filtered"
+              :active-id="activeId"
+              :hover-id="hoverId"
+              :labels="labels"
+              appearance="atlas"
+              muted
+              :padding="64"
+              :provider="provider"
+              @select="open($event, 'map')"
+            />
+          </div>
+          <figcaption class="doma-sr-only">Карта построенных домов; маркеры пронумерованы как в индексе</figcaption>
+        </figure>
 
-        <section v-for="g in groups" :key="g.letter" class="cat__group" :aria-label="`Буква ${g.letter}`">
-          <p class="cat__letter" aria-hidden="true">{{ g.letter }}</p>
-          <ul class="cat__rows">
-            <li v-for="h in g.items" :id="rowId(h.id)" :key="h.id" class="cat__item" :class="{ 'is-open': activeId === h.id }">
-              <button
-                type="button"
-                class="cat__row"
-                :aria-expanded="activeId === h.id"
-                :aria-controls="panelId(h.id)"
-                @click="toggle(h.id)"
-              >
-                <span class="cat__c cat__c--num">{{ labels[h.id] }}</span>
-                <span class="cat__c cat__c--name">
-                  <span class="cat__locality">{{ h.locality }}</span>
-                  <span class="cat__sub">{{ h.publicLocationLabel }}</span>
-                </span>
-                <span class="cat__c" data-k="Технология">{{ technologyShortOf(h) }}</span>
-                <span class="cat__c" data-k="Площадь">{{ h.area }}&nbsp;м²</span>
-                <span class="cat__c" data-k="Год">{{ h.completionYear ?? '—' }}</span>
-                <span class="cat__c cat__c--coords" data-k="Координаты ≈">{{ formatCoords(h) }}</span>
-                <span class="cat__c cat__c--visit">
-                  <span v-if="h.visitAvailable" class="cat__visit">{{ COPY.visit.available }}</span>
-                  <span v-else class="cat__novisit">—</span>
-                </span>
-                <span class="cat__toggle" aria-hidden="true">{{ activeId === h.id ? '−' : '+' }}</span>
-              </button>
+        <div class="cat__side">
+          <!-- индекс -->
+          <nav class="cat__index" aria-label="Индекс объектов" :inert="wide && !!active">
+            <p class="cat__index-head cat__mono">
+              <span>Индекс объектов</span>
+              <span>{{ String(filtered.length).padStart(2, '0') }}</span>
+            </p>
 
-              <div v-if="activeId === h.id" :id="panelId(h.id)" class="cat__panel">
-                <CompletedHouseGallery
-                  :key="h.id"
-                  class="cat__gallery"
-                  :images="h.gallery.length ? h.gallery : [h.coverImage]"
-                  :label="`Фото: ${h.title}`"
-                  sizes="(max-width: 1023px) 100vw, 55vw"
-                />
-                <CompletedHouseDetails
-                  :house="h"
-                  :gallery="false"
-                  :level="4"
-                  @visit="m.openVisit"
-                />
+            <CompletedHousesStatus v-if="state !== 'ready'" :state="state" @retry="m.refresh()" @reset="m.resetFilters()" />
+
+            <div v-for="g in index" :key="g.region" class="cat__group">
+              <p class="cat__region">{{ g.region }}</p>
+              <ol class="cat__list">
+                <li v-for="h in g.items" :key="h.id">
+                  <button
+                    :id="`${uid}-item-${h.id}`"
+                    type="button"
+                    class="cat__item"
+                    :class="{ 'is-active': activeId === h.id, 'is-hover': hoverId === h.id }"
+                    :aria-pressed="activeId === h.id"
+                    @click="open(h.id, 'list')"
+                    @mouseenter="hoverId = h.id"
+                    @mouseleave="hoverId = null"
+                    @focus="hoverId = h.id"
+                    @blur="hoverId = null"
+                  >
+                    <span class="cat__num cat__mono">{{ num(h.id) }} /</span>
+                    <span class="cat__name">{{ h.title }}</span>
+                    <span class="cat__meta cat__mono">
+                      {{ h.publicLocationLabel }} · {{ technologyShortOf(h) }}<template v-if="h.visitAvailable">
+                        · <span class="cat__visit">просмотр</span></template>
+                    </span>
+                  </button>
+                </li>
+              </ol>
+            </div>
+          </nav>
+
+          <!-- панель объекта (desktop) -->
+          <Transition name="cat-panel">
+            <aside v-if="wide && active" ref="panel" class="cat__panel" :aria-labelledby="`${uid}-house`">
+              <div class="cat__panel-bar cat__mono">
+                <span>Объект {{ num(active.id) }} / {{ String(houses.length).padStart(2, '0') }}</span>
+                <button type="button" class="cat__panel-close" @click="close">
+                  Индекс <span aria-hidden="true">×</span>
+                  <span class="doma-sr-only">— {{ COPY.details.close }}</span>
+                </button>
               </div>
-            </li>
-          </ul>
-        </section>
+              <div class="cat__panel-scroll">
+                <Transition name="cat-swap" mode="out-in">
+                  <CompletedHouseDetails
+                    :key="active.id"
+                    :house="active"
+                    :title-id="`${uid}-house`"
+                    reviews="first"
+                    gallery-sizes="34vw"
+                    @visit="m.openVisit"
+                  />
+                </Transition>
+              </div>
+            </aside>
+          </Transition>
+        </div>
       </div>
     </div>
+
+    <!-- мобильные: выдвижная панель -->
+    <CompletedHouseDrawer v-if="!wide" v-model:open="drawerOpen" :label="active?.title ?? V.title" side="bottom">
+      <CompletedHouseDetails v-if="active" :house="active" reviews="first" gallery-sizes="100vw" @visit="m.openVisit" />
+    </CompletedHouseDrawer>
 
     <CompletedHouseVisitForm
       v-model:open="m.visitOpen.value"
@@ -188,15 +255,21 @@ async function goToEntry() {
 <style scoped>
 .cat {
   --bg: #f5f3ee;
-  --ink: #1d1f1d;
-  --accent: #b4532a;
-  --muted: rgb(29 31 29 / 0.55);
-  --hair: rgb(29 31 29 / 0.14);
+  --ink: #242824;
+  --olive: #68725b;
+  --muted: rgb(36 40 36 / 0.56);
+  --line: rgb(36 40 36 / 0.16);
   --mono: 'JetBrains Mono Variable', 'JetBrains Mono', var(--doma-font-mono);
 
   background: var(--bg);
   color: var(--ink);
   font-family: 'Manrope Variable', 'Manrope', var(--doma-font-sans);
+}
+
+.cat__mono {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.02em;
 }
 
 .cat__inner {
@@ -207,329 +280,466 @@ async function goToEntry() {
   padding: var(--doma-space-xl) var(--doma-gutter);
 }
 
+/* ===== Шапка: 12-колоночная сетка ===== */
 .cat__head {
   display: grid;
-  grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: var(--doma-space-sm) var(--doma-gutter);
   align-items: end;
+  padding-block-end: var(--doma-space-md);
+  border-block-end: 1px solid var(--ink);
 }
 
-.cat__kicker,
-.cat__count,
-.cat__demo,
-.cat__cols {
+.cat__eyebrow {
+  grid-column: 1 / -1;
   margin: 0;
-  font: 500 var(--doma-fs-xs) / 1.3 var(--mono);
-  letter-spacing: 0.06em;
+  color: var(--olive);
+  font-family: var(--mono);
+  font-size: var(--doma-fs-xs);
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-}
-
-.cat__kicker {
-  margin-block-end: var(--doma-space-sm);
-  color: var(--accent);
 }
 
 .cat__title {
+  grid-column: 1 / span 7;
   margin: 0;
-  font-family: var(--doma-font-serif);
-  font-size: clamp(2.6rem, 1rem + 5vw, 8rem);
-  font-weight: 400;
+  font-size: clamp(2.6rem, 1rem + 5vw, 7.5rem);
+  font-weight: 700;
   line-height: 0.92;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.055em;
 }
 
-.cat__facts {
+.cat__stats {
+  grid-column: 8 / -1;
   display: grid;
-  gap: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   margin: 0;
-  border-block-start: 1px solid var(--ink);
 }
 
-.cat__facts div {
+.cat__stat {
   display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  padding-block: 0.55rem;
-  border-block-end: 1px solid var(--hair);
-  font: 500 var(--doma-fs-xs) / 1.3 var(--mono);
+  flex-direction: column-reverse;
+  gap: 0.4rem;
+  padding-inline: 1rem;
+  border-inline-start: 1px solid var(--line);
 }
 
-.cat__facts dt {
+.cat__stat-value {
+  margin: 0;
+  font-size: clamp(2.4rem, 1.2rem + 2.6vw, 4.75rem);
+  font-weight: 700;
+  line-height: 0.9;
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+}
+
+.cat__stat-label {
   color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  line-height: 1.35;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-
-.cat__facts dd {
-  margin: 0;
-  font-weight: 600;
-  text-align: end;
-}
-
-.cat__lead {
-  grid-column: 1 / -1;
-  max-inline-size: 48rem;
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--doma-fs-md);
-  line-height: 1.5;
 }
 
 .cat__demo {
   grid-column: 1 / -1;
-  color: var(--accent);
+  margin: 0;
+  color: var(--olive);
+  font-size: var(--doma-fs-xs);
 }
 
-/* ===== Полоса карты ===== */
-.cat__band {
-  aspect-ratio: 21 / 9;
-  min-block-size: 24rem;
-  max-block-size: 80svh;
-  inline-size: 100%;
-  border-block: 1px solid var(--ink);
-}
-
-.cat__band :deep(.chmap) {
-  --chmap-bg: #efece4;
-}
-
-.cat__selected {
-  min-block-size: 44px;
-  margin-block-start: calc(-1 * var(--doma-space-sm));
-}
-
-.cat__jump {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.75rem;
-  min-block-size: 44px;
-  padding: 0 1rem 0 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: 600 var(--doma-fs-sm) / 1 inherit;
-  cursor: pointer;
-}
-
-.cat__jump-num {
-  display: grid;
-  place-items: center;
-  min-inline-size: 2rem;
-  block-size: 2rem;
-  background: var(--accent);
-  color: #fff;
-  font: 600 0.75rem/1 var(--mono);
-}
-
-.cat__jump:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
+/* ===== Фильтры ===== */
 .cat__bar {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   justify-content: space-between;
-  gap: 0.5rem 1.5rem;
+  align-items: center;
+  gap: 0.75rem 2rem;
+}
+
+.cat__filters :deep(.chf) {
+  --chf-on-bg: var(--ink);
+  --chf-accent: var(--olive);
 }
 
 .cat__count {
+  margin: 0;
   color: var(--muted);
 }
 
-/* ===== Указатель ===== */
-.cat__index {
-  --cols: 3.5rem minmax(0, 2.4fr) minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 0.6fr) minmax(0, 1.6fr) minmax(0, 1.1fr) 2rem;
-
+/* ===== Экспозиция ===== */
+.cat__stage {
   display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+  gap: var(--doma-gutter);
+  block-size: clamp(40rem, 30rem + 12vw, 48rem);
+}
+
+.cat__map {
+  position: relative;
+  margin: 0;
+  padding: 1.75rem;
+}
+
+.cat__map-inner {
+  position: relative;
+  block-size: 100%;
+  overflow: hidden;
+  border-radius: 2px;
+  --chmap-bg: #ebe8e1;
+}
+
+/* технические линии рамки: выходят за углы, как метки обреза */
+.cat__rule {
+  position: absolute;
+  background: var(--line);
+  pointer-events: none;
+}
+
+.cat__rule--t,
+.cat__rule--b {
+  inset-inline: 0;
+  block-size: 1px;
+  transform-origin: left center;
+}
+
+.cat__rule--l,
+.cat__rule--r {
+  inset-block: 0;
+  inline-size: 1px;
+  transform-origin: center top;
+}
+
+.cat__rule--t { inset-block-start: 1.75rem; }
+.cat__rule--b { inset-block-end: 1.75rem; transform-origin: right center; }
+.cat__rule--l { inset-inline-start: 1.75rem; }
+.cat__rule--r { inset-inline-end: 1.75rem; transform-origin: center bottom; }
+
+.cat.is-armed .cat__rule--t,
+.cat.is-armed .cat__rule--b {
+  transform: scaleX(0);
+}
+
+.cat.is-armed .cat__rule--l,
+.cat.is-armed .cat__rule--r {
+  transform: scaleY(0);
+}
+
+.cat.is-armed.is-in .cat__rule {
+  transform: none;
+  transition: transform 1.4s cubic-bezier(0.6, 0, 0.2, 1) 0.2s;
+}
+
+.cat.is-armed.is-in :is(.cat__rule--b, .cat__rule--r) {
+  transition-delay: 0.6s;
+}
+
+.cat__corner {
+  position: absolute;
+  inset-block-start: 0.45rem;
+  inset-inline-start: 0.6rem;
+  color: var(--muted);
+  font-size: 0.625rem;
+}
+
+.cat__corner--br {
+  inset-block: auto 0.45rem;
+  inset-inline: auto 0.6rem;
+  max-inline-size: 70%;
+  overflow: hidden;
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ===== Индекс и панель ===== */
+.cat__side {
+  position: relative;
+  min-block-size: 0;
   border-block-start: 1px solid var(--ink);
 }
 
-.cat__cols {
-  display: grid;
-  grid-template-columns: var(--cols);
-  gap: 1rem;
-  padding: 0.7rem 0 0.7rem 4.5rem;
-  border-block-end: 1px solid var(--hair);
-  color: var(--muted);
+.cat__index {
+  block-size: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  transition: opacity 0.35s ease;
 }
 
-.cat__group {
-  display: grid;
-  grid-template-columns: 4.5rem minmax(0, 1fr);
-  border-block-end: 1px solid var(--hair);
+.cat.has-panel .cat__index {
+  opacity: 0;
 }
 
-.cat__letter {
+.cat__index-head {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
   margin: 0;
-  padding-block-start: 0.6rem;
-  color: var(--accent);
-  font-family: var(--doma-font-serif);
-  font-size: var(--doma-fs-xl);
-  line-height: 1;
+  padding: 0.75rem 0;
+  border-block-end: 1px solid var(--line);
+  background: var(--bg);
+  text-transform: uppercase;
 }
 
-.cat__rows {
+/* крупная географическая подпись */
+.cat__region {
+  margin: 1.5rem 0 0.35rem;
+  font-size: clamp(1.4rem, 1rem + 1vw, 2rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.035em;
+}
+
+.cat__list {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.cat__item + .cat__item {
-  border-block-start: 1px solid var(--hair);
-}
-
-.cat__row {
+.cat__item {
   display: grid;
-  grid-template-columns: var(--cols);
-  align-items: baseline;
-  gap: 1rem;
+  grid-template-columns: 2.75rem minmax(0, 1fr);
+  gap: 0.2rem 0.5rem;
   inline-size: 100%;
-  padding: 1rem 0;
+  padding: 0.7rem 0.25rem;
   border: 0;
+  border-block-end: 1px solid var(--line);
   background: transparent;
   color: inherit;
   font: inherit;
   text-align: start;
   cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    padding 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.cat__row:hover .cat__locality,
-.cat__item.is-open .cat__locality {
-  color: var(--accent);
+.cat__item:hover,
+.cat__item.is-hover {
+  padding-inline-start: 0.6rem;
+  background: rgb(104 114 91 / 0.08);
 }
 
-.cat__row:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+.cat__item.is-active {
+  background: var(--ink);
+  color: var(--bg);
 }
 
-.cat__c {
-  min-inline-size: 0;
-  font: 500 var(--doma-fs-sm) / 1.3 var(--mono);
+.cat__num {
+  grid-row: 1 / 3;
+  padding-block-start: 0.15rem;
+  color: var(--olive);
 }
 
-.cat__c--num {
-  font-weight: 600;
+.cat__item.is-active .cat__num,
+.cat__item.is-active .cat__meta {
+  color: rgb(245 243 238 / 0.7);
 }
 
-.cat__c--name {
-  display: grid;
-  gap: 0.2rem;
-  font-family: inherit;
-}
-
-.cat__locality {
-  font-size: var(--doma-fs-lg);
+.cat__name {
+  font-size: var(--doma-fs-sm);
   font-weight: 700;
-  line-height: 1.05;
-  letter-spacing: -0.03em;
-  transition: color 0.2s ease;
+  line-height: 1.25;
 }
 
-.cat__sub {
+.cat__meta {
   color: var(--muted);
-  font-size: var(--doma-fs-xs);
-}
-
-.cat__c--coords {
-  color: var(--muted);
-  font-size: var(--doma-fs-xs);
+  font-size: 0.6875rem;
 }
 
 .cat__visit {
-  color: #4f5a3f;
-  font-weight: 600;
+  color: var(--olive);
 }
 
-.cat__novisit {
-  color: var(--muted);
-}
-
-.cat__toggle {
-  justify-self: end;
-  font: 400 1.5rem/1 var(--mono);
+.cat__item:focus-visible,
+.cat__panel-close:focus-visible {
+  outline: 2px solid var(--olive);
+  outline-offset: -2px;
 }
 
 .cat__panel {
-  display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  gap: var(--doma-gutter);
-  align-items: start;
-  padding: 0.5rem 0 var(--doma-space-lg);
-  animation: cat-open 0.45s ease both;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
 }
 
-@keyframes cat-open {
-  from { opacity: 0; transform: translateY(-6px); }
+.cat__panel-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.3rem 0;
+  border-block-end: 1px solid var(--line);
+  text-transform: uppercase;
 }
 
-/* ===== Планшет / мобильные ===== */
+.cat__panel-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 40px;
+  padding: 0 0.25rem 0 0.75rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.cat__panel-close span[aria-hidden] {
+  font-family: var(--doma-font-sans);
+  font-size: 1.4rem;
+  line-height: 1;
+}
+
+.cat__panel-scroll {
+  flex: 1;
+  min-block-size: 0;
+  padding-block: 1rem 1.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.cat__panel-scroll :deep(.chg__frame) {
+  border-radius: 2px;
+}
+
+/* плавное открытие панели */
+.cat-panel-enter-active,
+.cat-panel-leave-active {
+  transition:
+    opacity 0.35s ease,
+    transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.cat-panel-enter-from,
+.cat-panel-leave-to {
+  opacity: 0;
+  transform: translateX(1.5rem);
+}
+
+.cat-swap-enter-active,
+.cat-swap-leave-active {
+  transition:
+    opacity 0.3s ease,
+    transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.cat-swap-enter-from {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.cat-swap-leave-to {
+  opacity: 0;
+}
+
+/* ===== Появление ===== */
+.cat.is-armed :is(.cat__title, .cat__eyebrow, .cat__stat, .cat__bar, .cat__side) {
+  opacity: 0;
+  transform: translateY(1rem);
+}
+
+.cat.is-armed.is-in :is(.cat__title, .cat__eyebrow, .cat__stat, .cat__bar, .cat__side) {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 0.8s ease,
+    transform 1s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.cat.is-armed.is-in .cat__stat {
+  transition-delay: calc(0.25s + var(--i) * 0.12s);
+}
+
+.cat.is-armed.is-in .cat__side {
+  transition-delay: 0.5s;
+}
+
+/* маркеры появляются по номерам, когда секция в поле зрения */
+.cat.is-armed:not(.is-in) :deep(.chm) {
+  animation-play-state: paused;
+}
+
+/* ===== Адаптив ===== */
+@media (max-width: 1279px) {
+  .cat__title,
+  .cat__stats {
+    grid-column: 1 / -1;
+  }
+
+  .cat__stat:first-child {
+    padding-inline-start: 0;
+    border: 0;
+  }
+}
+
 @media (max-width: 1023px) {
-  .cat__head {
-    grid-template-columns: 1fr;
+  .cat__rule--t { inset-block-start: 1.25rem; }
+  .cat__rule--b { inset-block-end: 1.25rem; }
+  .cat__rule--l { inset-inline-start: 1.25rem; }
+  .cat__rule--r { inset-inline-end: 1.25rem; }
+
+  .cat__stage {
+    grid-template-columns: minmax(0, 1fr);
+    block-size: auto;
   }
 
-  .cat__band {
-    aspect-ratio: 4 / 3;
+  .cat__map {
+    block-size: clamp(24rem, 70svh, 34rem);
+    padding: 1.25rem;
   }
 
-  .cat__cols {
-    display: none;
+  .cat__index {
+    block-size: auto;
+    overflow: visible;
   }
 
-  .cat__group {
-    grid-template-columns: 2.5rem minmax(0, 1fr);
-  }
-
-  .cat__row {
-    grid-template-columns: 2.5rem minmax(0, 1fr) 1.5rem;
-    row-gap: 0.4rem;
-  }
-
-  .cat__c:not(.cat__c--num, .cat__c--name) {
-    grid-column: 2;
-    display: flex;
-    justify-content: space-between;
-    gap: 1rem;
-    font-size: var(--doma-fs-xs);
-  }
-
-  .cat__c[data-k]::before {
-    content: attr(data-k);
-    color: var(--muted);
-  }
-
-  .cat__c--visit:empty {
-    display: none;
-  }
-
-  .cat__toggle {
-    grid-column: 3;
-    grid-row: 1;
-  }
-
-  .cat__panel {
-    grid-template-columns: 1fr;
+  .cat__index-head {
+    position: static;
   }
 }
 
-@media (max-width: 599px) {
-  .cat__c--coords,
-  .cat__c--visit:has(.cat__novisit) {
-    display: none !important;
+@media (max-width: 479px) {
+  .cat__stat {
+    padding-inline: 0.6rem;
   }
 
-  .cat__band {
-    aspect-ratio: 4 / 5;
-    min-block-size: 0;
+  .cat__stat-label {
+    font-size: 0.625rem;
+  }
+
+  .cat__corner--br {
+    display: none;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cat__panel {
-    animation: none;
+  .cat__item,
+  .cat__index,
+  .cat-panel-enter-active,
+  .cat-panel-leave-active,
+  .cat-swap-enter-active,
+  .cat-swap-leave-active {
+    transition: none;
+  }
+
+  .cat.is-armed :is(.cat__title, .cat__eyebrow, .cat__stat, .cat__bar, .cat__side) {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+
+  .cat.is-armed .cat__rule {
+    transform: none !important;
+    transition: none !important;
   }
 }
 </style>

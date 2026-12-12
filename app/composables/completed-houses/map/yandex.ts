@@ -63,6 +63,17 @@ export function loadYandexMaps(apiKey: string): Promise<YMaps> {
 const BEHAVIORS_ON = ['drag', 'pinchZoom', 'dblClick']
 const FOCUS_ZOOM = 12
 
+/**
+ * Приглушённая схема (вариант Atlas): почти монохромная, дороги светлее,
+ * точки интересов скрыты; реки и границы остаются. Атрибуция не меняется.
+ * Формат — customization слоя YMapDefaultSchemeLayer (JS API 3.0).
+ */
+const MUTED_SCHEME = [
+  { stylers: [{ saturation: -0.85 }] },
+  { tags: { any: ['road'] }, elements: 'geometry', stylers: [{ lightness: 0.35 }] },
+  { tags: { any: ['poi'] }, stylers: [{ visibility: 'off' }] },
+]
+
 export async function createYandexMap(apiKey: string, o: MapAdapterOptions): Promise<MapAdapter> {
   const ymaps3 = await loadYandexMaps(apiKey)
   const { YMap, YMapDefaultSchemeLayer, YMapDefaultFeaturesLayer, YMapMarker } = ymaps3
@@ -95,7 +106,7 @@ export async function createYandexMap(apiKey: string, o: MapAdapterOptions): Pro
       // атрибуция не отключается — только переносится, если угол занят интерфейсом
       ...(o.copyrightsPosition ? { copyrightsPosition: o.copyrightsPosition } : {}),
     },
-    [new YMapDefaultSchemeLayer({ theme: o.tone }), new YMapDefaultFeaturesLayer({})],
+    [new YMapDefaultSchemeLayer({ theme: o.tone, ...(o.muted ? { customization: MUTED_SCHEME } : {}) }), new YMapDefaultFeaturesLayer({})],
   )
 
   /* ---------- Маркеры: Vue-компонент в DOM-элементе, кэш по id ---------- */
