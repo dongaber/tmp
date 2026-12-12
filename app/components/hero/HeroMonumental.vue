@@ -240,12 +240,14 @@ useHeroMotion(root, ({ q, gsap, ScrollTrigger, reduce, compact, root: el }) => {
         <a class="hm__logo" href="/" data-reveal data-nav>{{ c.brand }}</a>
 
         <nav class="hm__nav" aria-label="Основная навигация">
-          <ul :id="menuId" class="hm__menu" :class="{ 'is-open': menuOpen }">
-            <li v-for="item in HERO_NAV" :key="item.href" data-reveal data-nav>
-              <a class="hm__link" :href="item.href" @click="menuOpen = false">{{ item.label }}</a>
+          <ul :id="menuId" class="hm__menu" data-menu :class="{ 'is-open': menuOpen }">
+            <li v-for="(item, ni) in HERO_NAV" :key="item.href" data-reveal data-nav>
+              <a class="hm__link" :href="item.href" @click="menuOpen = false"><span data-menu-item :style="{ '--i': ni }">{{ item.label }}</span></a>
             </li>
             <li class="hm__menu-cta">
-              <a class="hm__cta" :href="c.primaryCta.href" @click="menuOpen = false">{{ c.primaryCta.label }}</a>
+              <div data-menu-item :style="{ '--i': HERO_NAV.length }">
+                <a class="hm__cta" :href="c.primaryCta.href" @click="menuOpen = false">{{ c.primaryCta.label }}</a>
+              </div>
             </li>
           </ul>
         </nav>
@@ -422,7 +424,6 @@ useHeroMotion(root, ({ q, gsap, ScrollTrigger, reduce, compact, root: el }) => {
 }
 
 .hm__menu {
-  display: none;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -504,7 +505,7 @@ useHeroMotion(root, ({ q, gsap, ScrollTrigger, reduce, compact, root: el }) => {
 }
 
 /* Мобильное меню — панель под шапкой */
-.hm__menu.is-open {
+.hm__menu {
   position: absolute;
   inset-inline: 0;
   inset-block-start: 100%;
@@ -516,12 +517,12 @@ useHeroMotion(root, ({ q, gsap, ScrollTrigger, reduce, compact, root: el }) => {
   background: var(--bg);
 }
 
-.hm__menu.is-open .hm__link {
+.hm__menu .hm__link {
   font-size: var(--doma-fs-lg);
   font-weight: 600;
 }
 
-.hm__menu.is-open .hm__menu-cta {
+.hm__menu .hm__menu-cta {
   display: block;
   margin-block-start: 0.75rem;
 }
@@ -533,8 +534,7 @@ useHeroMotion(root, ({ q, gsap, ScrollTrigger, reduce, compact, root: el }) => {
 }
 
 @media (min-width: 900px) {
-  .hm__menu,
-  .hm__menu.is-open {
+  .hm__menu {
     position: static;
     display: flex;
     gap: clamp(1.25rem, 0.5rem + 1.6vw, 2.75rem);
@@ -543,13 +543,12 @@ useHeroMotion(root, ({ q, gsap, ScrollTrigger, reduce, compact, root: el }) => {
     background: none;
   }
 
-  .hm__menu.is-open .hm__link {
+  .hm__menu .hm__link {
     font-size: var(--doma-fs-sm);
     font-weight: 500;
   }
 
   .hm__menu .hm__menu-cta,
-  .hm__menu.is-open .hm__menu-cta,
   .hm__burger {
     display: none;
   }

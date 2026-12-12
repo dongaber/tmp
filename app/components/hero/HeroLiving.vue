@@ -254,9 +254,9 @@ useHeroMotion(root, ({ q, gsap, ScrollTrigger, reduce, compact, listen, root: el
       <header class="hl__header" data-header>
         <a class="hl__logo" href="/" data-reveal data-nav>{{ brand }}</a>
         <nav class="hl__nav" aria-label="Основная навигация">
-          <ul :id="menuId" class="hl__menu" :class="{ 'is-open': menuOpen }">
-            <li v-for="item in HERO_NAV" :key="item.href" data-reveal data-nav>
-              <a class="hl__link" :href="item.href" @click="menuOpen = false">{{ item.label }}</a>
+          <ul :id="menuId" class="hl__menu" data-menu :class="{ 'is-open': menuOpen }">
+            <li v-for="(item, ni) in HERO_NAV" :key="item.href" data-reveal data-nav>
+              <a class="hl__link" :href="item.href" @click="menuOpen = false"><span data-menu-item :style="{ '--i': ni }">{{ item.label }}</span></a>
             </li>
           </ul>
         </nav>
@@ -424,7 +424,6 @@ useHeroMotion(root, ({ q, gsap, ScrollTrigger, reduce, compact, listen, root: el
 }
 
 .hl__menu {
-  display: none;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -459,7 +458,7 @@ useHeroMotion(root, ({ q, gsap, ScrollTrigger, reduce, compact, listen, root: el
   cursor: pointer;
 }
 
-.hl__menu.is-open {
+.hl__menu {
   position: absolute;
   inset-inline: 0;
   inset-block-start: 100%;
@@ -468,13 +467,12 @@ useHeroMotion(root, ({ q, gsap, ScrollTrigger, reduce, compact, listen, root: el
   background: var(--bg);
 }
 
-.hl__menu.is-open .hl__link {
+.hl__menu .hl__link {
   font-size: var(--doma-fs-lg);
 }
 
 @media (min-width: 900px) {
-  .hl__menu,
-  .hl__menu.is-open {
+  .hl__menu {
     position: static;
     display: flex;
     gap: clamp(1.5rem, 0.5rem + 2vw, 3rem);
@@ -482,7 +480,7 @@ useHeroMotion(root, ({ q, gsap, ScrollTrigger, reduce, compact, listen, root: el
     background: none;
   }
 
-  .hl__menu.is-open .hl__link {
+  .hl__menu .hl__link {
     font-size: var(--doma-fs-sm);
   }
 

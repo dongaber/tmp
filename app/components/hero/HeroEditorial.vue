@@ -205,9 +205,9 @@ useHeroMotion(root, ({ q, gsap, ScrollTrigger, reduce, compact, root: el }) => {
       <header class="he__header" data-header>
         <a class="he__cell he__logo" href="/" data-reveal data-copy>{{ brand }}</a>
         <nav class="he__nav" aria-label="Основная навигация">
-          <ul :id="menuId" class="he__menu" :class="{ 'is-open': menuOpen }">
-            <li v-for="item in HERO_NAV" :key="item.href" class="he__cell">
-              <a class="he__link" :href="item.href" @click="menuOpen = false">{{ item.label }}</a>
+          <ul :id="menuId" class="he__menu" data-menu :class="{ 'is-open': menuOpen }">
+            <li v-for="(item, ni) in HERO_NAV" :key="item.href" class="he__cell">
+              <a class="he__link" :href="item.href" @click="menuOpen = false"><span data-menu-item :style="{ '--i': ni }">{{ item.label }}</span></a>
             </li>
           </ul>
         </nav>
@@ -405,7 +405,6 @@ useHeroMotion(root, ({ q, gsap, ScrollTrigger, reduce, compact, root: el }) => {
 }
 
 .he__menu {
-  display: none;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -441,7 +440,7 @@ useHeroMotion(root, ({ q, gsap, ScrollTrigger, reduce, compact, root: el }) => {
   cursor: pointer;
 }
 
-.he__menu.is-open {
+.he__menu {
   position: absolute;
   inset-inline: 0;
   inset-block-start: 100%;
@@ -450,21 +449,20 @@ useHeroMotion(root, ({ q, gsap, ScrollTrigger, reduce, compact, root: el }) => {
   background: var(--bg);
 }
 
-.he__menu.is-open .he__cell {
+.he__menu .he__cell {
   border-inline-start: 0;
   border-block-start: 1px solid var(--line);
   padding-inline: 0;
 }
 
 @media (min-width: 900px) {
-  .he__menu,
-  .he__menu.is-open {
+  .he__menu {
     position: static;
     display: contents;
     border: 0;
   }
 
-  .he__menu.is-open .he__cell {
+  .he__menu .he__cell {
     border-block-start: 0;
     border-inline-start: 1px solid var(--line);
     padding-inline: 0.875rem;

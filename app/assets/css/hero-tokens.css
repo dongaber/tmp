@@ -70,3 +70,53 @@
     opacity: 1;
   }
 }
+
+/*
+ * Мобильное меню всех вариантов Hero (до 900px, где появляется десктопная навигация).
+ * Компонент задаёт вид выпадающей панели и вешает `data-menu` на список,
+ * `.is-open` — на открытое меню, `data-menu-item` (+ `--i`) — на подписи пунктов.
+ * Здесь только механика: панель раскрывается clip-path сверху вниз,
+ * пункты проявляются со сдвигом и stagger. Закрытое меню остаётся в вёрстке,
+ * но `visibility: hidden` убирает его из фокуса и дерева доступности.
+ */
+@media (max-width: 899.98px) {
+  [data-menu] {
+    visibility: hidden;
+    clip-path: inset(0 0 100% 0);
+    transition:
+      clip-path 0.45s var(--doma-ease-in-out),
+      visibility 0s linear 0.45s;
+  }
+
+  [data-menu].is-open {
+    visibility: visible;
+    clip-path: inset(0 0 -2px 0);
+    transition:
+      clip-path 0.6s var(--doma-ease-out),
+      visibility 0s;
+  }
+
+  [data-menu-item] {
+    display: inline-block;
+    opacity: 0;
+    translate: 0 -0.75rem;
+    transition:
+      opacity 0.2s,
+      translate 0.3s var(--doma-ease-in-out);
+  }
+
+  [data-menu].is-open [data-menu-item] {
+    opacity: 1;
+    translate: 0 0;
+    transition:
+      opacity 0.45s var(--doma-ease-out) calc(0.12s + var(--i, 0) * 0.05s),
+      translate 0.6s var(--doma-ease-out) calc(0.12s + var(--i, 0) * 0.05s);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-menu],
+  [data-menu-item] {
+    transition: none !important;
+  }
+}
