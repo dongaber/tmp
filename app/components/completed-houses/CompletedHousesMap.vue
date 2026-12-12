@@ -18,6 +18,7 @@ import type { CompletedHouse } from '#shared/types/completed-house'
 import type { MapAdapter, MapPoint, MarkerRenderProps } from '~/composables/completed-houses/map/types'
 import { toMargin } from '~/composables/completed-houses/map/types'
 import { COMPLETED_HOUSES_COPY as COPY } from '~/data/completed-houses'
+import { technologyShortOf } from '~/composables/completed-houses/useCompletedHouses'
 import CompletedHouseMarker, { type MarkerAppearance } from '~/components/completed-houses/CompletedHouseMarker.vue'
 import CompletedHousesSchematic from '~/components/completed-houses/CompletedHousesSchematic.vue'
 
@@ -38,6 +39,15 @@ const props = withDefaults(
     padding?: number | [number, number, number, number]
     /** schematic — принудительно схема (стенд). */
     provider?: 'auto' | 'schematic'
+    /** Превью объекта при наведении на маркер (desktop). */
+    previews?: boolean
+    /**
+     * Сдвиг центра при перелёте к выбранному объекту, px [x, y]:
+     * учитывает карточку поверх карты (объект не прячется под ней).
+     */
+    focusOffset?: [number, number]
+    /** Положение атрибуции провайдера (если правый нижний угол занят). */
+    copyrightsPosition?: 'bottom right' | 'bottom left' | 'top right' | 'top left'
     /** Положение кнопок управления. */
     controls?: 'top-right' | 'bottom-left' | 'none'
   }>(),
@@ -60,6 +70,13 @@ const points = computed<MapPoint[]>(() =>
     title: `${h.title}, ${h.locality}`,
     label: props.labels?.[h.id] ?? String(i + 1),
     visitAvailable: h.visitAvailable,
+    preview: props.previews
+      ? {
+          title: h.publicLocationLabel,
+          meta: `${technologyShortOf(h)} · ${h.area}\u00a0м² · ${h.floors}\u00a0эт.`,
+          image: h.coverImage,
+        }
+      : undefined,
   })),
 )
 
@@ -86,6 +103,7 @@ function mountMarker(el: HTMLElement, p: MarkerRenderProps) {
       title: p.title,
       active: p.active,
       visitAvailable: p.visitAvailable,
+      preview: p.preview,
       appearance: props.appearance,
       tone: props.tone,
       onSelect: p.onSelect,
@@ -122,6 +140,7 @@ async function start() {
       margin: toMargin(props.padding),
       reducedMotion: reduced,
       interactive: !coarse.value,
+      copyrightsPosition: props.copyrightsPosition,
       mountMarker,
       unmountMarker,
       onSelect: (id) => emit('select', id),
@@ -177,8 +196,8 @@ watch(
   () => props.activeId,
   (id) => {
     if (!id) return
-    adapter.value?.focus(id)
-    schematic.value?.focus(id)
+    adapter.value?.focus(id, props.focusOffset)
+    schematic.value?.focus(id, props.focusOffset)
   },
 )
 
@@ -324,8 +343,9 @@ const note = computed(() => {
 }
 
 .chmap__controls.is-top-right {
-  inset-block-start: 12px;
-  inset-inline-end: 12px;
+  inset-block-start: var(--chmap-controls-top, 12px);
+  inset-inline-end: var(--chmap-controls-end, 12px);
+  transition: inset-inline-end 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
   flex-direction: column;
   align-items: flex-end;
 }

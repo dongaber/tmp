@@ -5,6 +5,9 @@
  * через render() в DOM-элемент YMapMarker (см. CompletedHousesMap).
  * Точка привязки — центр маркера (translate -50% -50%).
  */
+import type { MarkerPreview } from '~/composables/completed-houses/map/types'
+import ProjectPicture from '~/components/projects/ProjectPicture.vue'
+
 export type MarkerAppearance = 'index' | 'pin' | 'glow' | 'home'
 
 const props = withDefaults(
@@ -16,6 +19,8 @@ const props = withDefaults(
     visitAvailable?: boolean
     appearance?: MarkerAppearance
     tone?: 'light' | 'dark'
+    /** Превью при наведении/фокусе (только устройства с hover). */
+    preview?: MarkerPreview
   }>(),
   { kind: 'house', active: false, visitAvailable: false, appearance: 'pin', tone: 'light' },
 )
@@ -34,7 +39,7 @@ const aria = () =>
     :class="[`chm--${appearance}`, `chm--${tone}`, `chm--${kind}`, { 'is-active': active, 'is-visit': visitAvailable }]"
     :aria-label="aria()"
     :aria-pressed="kind === 'house' ? active : undefined"
-    :title="kind === 'house' ? title : undefined"
+    :title="kind === 'house' && !preview ? title : undefined"
     @click.stop="emit('select')"
   >
     <!-- home — силуэт дома; точка привязки — середина основания -->
@@ -46,6 +51,19 @@ const aria = () =>
       </svg>
     </span>
     <span v-else class="chm__body" aria-hidden="true">{{ label }}</span>
+
+    <span v-if="preview && kind === 'house'" class="chm__preview" aria-hidden="true">
+      <ProjectPicture
+        v-if="preview.image"
+        class="chm__preview-pic"
+        :image="preview.image"
+        sizes="200px"
+        :fit="preview.image.cutout ? 'contain' : 'cover'"
+        decorative
+      />
+      <span class="chm__preview-title">{{ preview.title }}</span>
+      <span class="chm__preview-meta">{{ preview.meta }}</span>
+    </span>
   </button>
 </template>
 
@@ -95,6 +113,71 @@ const aria = () =>
     transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1),
     background-color 0.25s ease,
     box-shadow 0.25s ease;
+}
+
+/* появление (в т. ч. после смены фильтра) */
+.chm {
+  animation: chm-in 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes chm-in {
+  from { opacity: 0; scale: 0.6; }
+}
+
+/* превью при наведении */
+.chm__preview {
+  position: absolute;
+  inset-block-end: calc(100% + 6px);
+  inset-inline-start: 50%;
+  z-index: 5;
+  display: grid;
+  gap: 0.2rem;
+  inline-size: 12.5rem;
+  padding: 0.4rem 0.4rem 0.6rem;
+  border-radius: 10px;
+  background: #fbfaf7;
+  color: #242824;
+  text-align: start;
+  box-shadow: 0 10px 30px rgb(36 40 36 / 0.18);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 6px);
+  transition: opacity 0.2s ease, transform 0.25s ease;
+}
+
+.chm__preview-pic {
+  aspect-ratio: 16 / 10;
+  margin-block-end: 0.3rem;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #ece9e1;
+}
+
+.chm__preview-title {
+  padding-inline: 0.3rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.chm__preview-meta {
+  padding-inline: 0.3rem;
+  color: rgb(36 40 36 / 0.6);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+@media (hover: hover) {
+  .chm:hover .chm__preview,
+  .chm:focus-visible .chm__preview {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+
+  .chm:hover,
+  .chm:focus-visible {
+    z-index: 10;
+  }
 }
 
 /* index — квадратная марка с номером (технические варианты) */
@@ -286,6 +369,12 @@ const aria = () =>
   .chm__body,
   .chm__house,
   .chm__house-shape {
+    transition: none;
+  }
+
+  .chm,
+  .chm__preview {
+    animation: none;
     transition: none;
   }
 

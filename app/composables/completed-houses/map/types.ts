@@ -18,6 +18,14 @@ export interface MapPoint {
   /** Короткая подпись маркера: номер, площадь. */
   label: string
   visitAvailable: boolean
+  /** Небольшое превью при наведении (desktop). */
+  preview?: MarkerPreview
+}
+
+export interface MarkerPreview {
+  title: string
+  meta: string
+  image?: { src: string; avif?: string; webp?: string; width: number; height: number; alt: string; cutout?: boolean }
 }
 
 export interface MarkerRenderProps {
@@ -26,6 +34,7 @@ export interface MarkerRenderProps {
   title: string
   active: boolean
   visitAvailable: boolean
+  preview?: MarkerPreview
   onSelect: () => void
 }
 
@@ -38,6 +47,8 @@ export interface MapAdapterOptions {
   reducedMotion: boolean
   /** Перемещение одним пальцем/мышью сразу доступно (desktop) или после активации (touch). */
   interactive: boolean
+  /** Положение атрибуции провайдера, если её место занято интерфейсом. */
+  copyrightsPosition?: 'bottom right' | 'bottom left' | 'top right' | 'top left'
   /** Отрисовать маркер в элемент (общий Vue-компонент CompletedHouseMarker). */
   mountMarker: (el: HTMLElement, props: MarkerRenderProps) => void
   unmountMarker: (el: HTMLElement) => void
@@ -49,8 +60,12 @@ export interface MapAdapter {
   setActive(id: string | null): void
   /** Охватить все объекты. */
   fit(): void
-  /** Показать объект достаточно крупно, чтобы он вышел из кластера. */
-  focus(id: string): void
+  /**
+   * Показать объект достаточно крупно, чтобы он вышел из кластера.
+   * offset — сдвиг центра карты относительно объекта, px (x вправо, y вниз):
+   * объект оказывается левее/выше центра, например, рядом с карточкой.
+   */
+  focus(id: string, offset?: [number, number]): void
   zoomBy(delta: number): void
   setInteractive(enabled: boolean): void
   destroy(): void

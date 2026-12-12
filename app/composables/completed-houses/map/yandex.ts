@@ -92,6 +92,8 @@ export async function createYandexMap(apiKey: string, o: MapAdapterOptions): Pro
       behaviors: o.interactive ? BEHAVIORS_ON : [],
       margin: o.margin,
       zoomRange: { min: 4, max: 17 },
+      // атрибуция не отключается — только переносится, если угол занят интерфейсом
+      ...(o.copyrightsPosition ? { copyrightsPosition: o.copyrightsPosition } : {}),
     },
     [new YMapDefaultSchemeLayer({ theme: o.tone }), new YMapDefaultFeaturesLayer({})],
   )
@@ -115,6 +117,7 @@ export async function createYandexMap(apiKey: string, o: MapAdapterOptions): Pro
         title: cur.title,
         active: activeId === p.id,
         visitAvailable: cur.visitAvailable,
+        preview: cur.preview,
         onSelect: () => o.onSelect(p.id),
       })
     }
@@ -204,9 +207,17 @@ export async function createYandexMap(apiKey: string, o: MapAdapterOptions): Pro
     fit() {
       fitTo(points)
     },
-    focus(id) {
+    focus(id, offset = [0, 0]) {
       const p = byId(id)
-      if (p) map.update({ location: { center: [p.lng, p.lat], zoom: Math.max(map.zoom, FOCUS_ZOOM), duration } })
+      if (!p) return
+      const zoom = Math.max(map.zoom, FOCUS_ZOOM)
+      // Web Mercator: градусов долготы на пиксель при данном масштабе
+      const degPerPx = 360 / (256 * 2 ** zoom)
+      const center = [
+        p.lng + offset[0] * degPerPx,
+        p.lat - offset[1] * degPerPx * Math.cos((p.lat * Math.PI) / 180),
+      ]
+      map.update({ location: { center, zoom, duration: o.reducedMotion ? 0 : 800, easing: 'ease-in-out' } })
     },
     zoomBy(delta) {
       map.update({ location: { center: map.center, zoom: map.zoom + delta, duration: o.reducedMotion ? 0 : 250 } })

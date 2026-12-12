@@ -15,9 +15,14 @@ withDefaults(
     options: { id: TechnologyFilter; label: string; count: number }[]
     visitCount: number
     tone?: 'light' | 'dark'
-    variant?: 'line' | 'pill' | 'mono'
+    variant?: 'line' | 'pill' | 'mono' | 'stack'
+    /** Подписи вместо коротких: «Газосиликатный блок» вместо «Газобетон». */
+    optionLabels?: Partial<Record<TechnologyFilter, string>>
+    visitLabel?: string
+    /** Показывать количество у вариантов. */
+    counts?: boolean
   }>(),
-  { tone: 'light', variant: 'pill' },
+  { tone: 'light', variant: 'pill', counts: true },
 )
 
 const uid = useId()
@@ -36,7 +41,7 @@ const uid = useId()
           :value="o.id"
         >
         <span class="chf__chip">
-          {{ o.label }}<span class="chf__count">{{ o.count }}</span>
+          {{ optionLabels?.[o.id] ?? o.label }}<span v-if="counts" class="chf__count">{{ o.count }}</span>
         </span>
       </label>
     </fieldset>
@@ -44,7 +49,7 @@ const uid = useId()
     <label v-if="visitCount" class="chf__switch">
       <input v-model="visitOnly" class="chf__input" type="checkbox" role="switch">
       <span class="chf__track" aria-hidden="true"><span class="chf__thumb" /></span>
-      <span class="chf__switch-label">{{ COPY.filters.visitOnly }}</span>
+      <span class="chf__switch-label">{{ visitLabel ?? COPY.filters.visitOnly }}</span>
     </label>
   </div>
 </template>
@@ -166,6 +171,40 @@ const uid = useId()
 .chf--mono .chf__chip {
   border-radius: 2px;
   font-weight: 500;
+}
+
+/* stack — вертикальный список (компактная панель поверх карты) */
+.chf--stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
+}
+
+.chf--stack .chf__group {
+  flex-direction: column;
+  gap: 2px;
+}
+
+.chf--stack .chf__chip {
+  justify-content: space-between;
+  inline-size: 100%;
+  min-block-size: 38px;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: 8px;
+}
+
+.chf--stack .chf__opt:hover .chf__chip {
+  background: rgb(36 40 36 / 0.05);
+}
+
+.chf--stack .chf__input:checked + .chf__chip {
+  background: var(--chf-on-bg);
+}
+
+.chf--stack .chf__switch {
+  padding: 0.5rem 0.75rem 0.25rem;
+  border-block-start: 1px solid var(--chf-line);
 }
 
 /* переключатель */

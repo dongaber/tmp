@@ -8,7 +8,7 @@
  * меридианов и параллелей, ориентир (COMPLETED_HOUSES_GEO), жадная кластеризация в пикселях.
  * Клик по кластеру охватывает его дома. Колесо и жесты не перехватываются.
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { MapPoint } from '~/composables/completed-houses/map/types'
 import { boundsOf } from '~/composables/completed-houses/map/types'
 import { COMPLETED_HOUSES_GEO } from '~/data/completed-houses'
@@ -134,12 +134,23 @@ function fit() {
   view.value = null
 }
 
-function focus(id: string) {
+/**
+ * Объект выходит из кластера и встаёт в точку «центр контейнера − offset»
+ * (offset, px — как в адаптере: например, левее карточки поверх карты).
+ */
+async function focus(id: string, offset: [number, number] = [0, 0]) {
   const pt = props.points.find((x) => x.id === id)
   if (!pt) return
   const c = clusters.value.find((cl) => cl.members.some((m) => m.id === id))
-  if (c && c.members.length === 1) return
-  frame([pt], 0.06)
+  if (!c || c.members.length > 1) {
+    frame([pt], 0.06)
+    await nextTick()
+  }
+  const v = current.value
+  const p = projection.value
+  const dLng = (p.x(pt.lng) - (size.value.w / 2 - offset[0])) / (p.k * p.scale)
+  const dLat = (size.value.h / 2 - offset[1] - p.y(pt.lat)) / p.scale
+  view.value = { w: v.w + dLng, e: v.e + dLng, n: v.n + dLat, s: v.s + dLat }
 }
 
 function zoomBy(delta: number) {
@@ -178,7 +189,7 @@ defineExpose({ fit, focus, zoomBy })
       </g>
     </svg>
 
-    <ul class="chs__markers">
+    <TransitionGroup tag="ul" name="chs-pop" class="chs__markers">
       <li
         v-for="c in clusters"
         :key="c.id"
@@ -192,12 +203,13 @@ defineExpose({ fit, focus, zoomBy })
           :title="c.members.map((m) => m.title).join(', ')"
           :active="c.members.some((m) => m.id === activeId)"
           :visit-available="c.members.some((m) => m.visitAvailable)"
+          :preview="c.members.length === 1 ? c.members[0]!.preview : undefined"
           :appearance="appearance"
           :tone="tone"
           @select="onCluster(c)"
         />
       </li>
-    </ul>
+    </TransitionGroup>
   </div>
 </template>
 
@@ -268,8 +280,26 @@ defineExpose({ fit, focus, zoomBy })
   z-index: 2;
 }
 
+.chs__marker:hover,
+.chs__marker:focus-within {
+  z-index: 3;
+}
+
+/* смена фильтров: маркеры мягко появляются и исчезают */
+.chs-pop-enter-active,
+.chs-pop-leave-active {
+  transition: opacity 0.35s ease;
+}
+
+.chs-pop-enter-from,
+.chs-pop-leave-to {
+  opacity: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .chs__marker {
+  .chs__marker,
+  .chs-pop-enter-active,
+  .chs-pop-leave-active {
     transition: none;
   }
 }
