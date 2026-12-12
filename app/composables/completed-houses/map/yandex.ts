@@ -79,7 +79,7 @@ export async function createYandexMap(apiKey: string, o: MapAdapterOptions): Pro
   const duration = o.reducedMotion ? 0 : 500
 
   const fitLocation = (list: readonly MapPoint[]) => {
-    if (list.length === 0) return { center: [37.62, 55.75], zoom: 8 }
+    if (list.length === 0) return { center: [40.93, 57.77], zoom: 7 }
     if (list.length === 1) return { center: [list[0]!.lng, list[0]!.lat], zoom: FOCUS_ZOOM }
     const b = boundsOf(list)
     return { bounds: [[b.w, b.n], [b.e, b.s]] }

@@ -55,7 +55,6 @@ const specs = computed(() => {
   <article class="chd" :class="`chd--${tone}`" :aria-labelledby="titleId">
     <CompletedHouseGallery
       v-if="gallery"
-      :key="house.id"
       class="chd__gallery"
       :images="house.gallery.length ? house.gallery : [house.coverImage]"
       :label="`Фото: ${house.title}`"

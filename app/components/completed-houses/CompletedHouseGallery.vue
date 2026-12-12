@@ -2,9 +2,10 @@
 /**
  * Фотогалерея объекта: один кадр + стрелки, счётчик и миниатюры.
  * Пропорции кадра фиксированы (aspect-ratio) — без сдвига вёрстки.
- * Клавиатура: ←/→ на области галереи. Смена объекта — смена :key у родителя.
+ * Клавиатура: ←/→ на области галереи. Смена кадра и смена объекта — crossfade
+ * (старое фото гаснет, новое проявляется поверх); новый набор фото начинается с первого.
  */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { CompletedHouseImage } from '#shared/types/completed-house'
 import ProjectPicture from '~/components/projects/ProjectPicture.vue'
 
@@ -22,6 +23,10 @@ const props = withDefaults(
 )
 
 const index = ref(0)
+watch(
+  () => props.images,
+  () => (index.value = 0),
+)
 const count = computed(() => props.images.length)
 const current = computed(() => props.images[index.value] ?? props.images[0])
 
@@ -49,15 +54,17 @@ function onKey(e: KeyboardEvent) {
     @keydown="onKey"
   >
     <div class="chg__frame" :style="{ aspectRatio: ratio }">
-      <ProjectPicture
-        :key="current.src + index"
-        class="chg__pic"
+      <Transition name="chg-fade">
+        <ProjectPicture
+          :key="`${label}|${current.src}|${index}`"
+          class="chg__pic"
         :class="{ 'is-cutout': current.cutout }"
-        :image="current"
-        :sizes="sizes"
-        :fit="current.cutout ? 'contain' : 'cover'"
-        :eager="eager && index === 0"
-      />
+          :image="current"
+          :sizes="sizes"
+          :fit="current.cutout ? 'contain' : 'cover'"
+          :eager="eager && index === 0"
+        />
+      </Transition>
       <template v-if="count > 1">
         <button type="button" class="chg__nav chg__nav--prev" aria-label="Предыдущее фото" @click="go(-1)">
           <span aria-hidden="true">←</span>
@@ -112,15 +119,20 @@ function onKey(e: KeyboardEvent) {
 .chg__pic {
   position: absolute;
   inset: 0;
-  animation: chg-in 0.5s ease both;
+}
+
+.chg-fade-enter-active,
+.chg-fade-leave-active {
+  transition: opacity 0.6s ease;
+}
+
+.chg-fade-enter-from,
+.chg-fade-leave-to {
+  opacity: 0;
 }
 
 .chg__pic.is-cutout {
   inset: 6%;
-}
-
-@keyframes chg-in {
-  from { opacity: 0; }
 }
 
 .chg__nav {
@@ -200,8 +212,9 @@ function onKey(e: KeyboardEvent) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .chg__pic {
-    animation: none;
+  .chg-fade-enter-active,
+  .chg-fade-leave-active {
+    transition: none;
   }
 }
 </style>

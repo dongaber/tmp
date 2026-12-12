@@ -5,12 +5,13 @@
  * она грузится. Не загружает сторонних ресурсов.
  *
  * Равнопромежуточная проекция с поправкой cos(φ) по широте центра, сетка
- * меридианов и параллелей, ориентир «Москва», жадная кластеризация в пикселях.
+ * меридианов и параллелей, ориентир (COMPLETED_HOUSES_GEO), жадная кластеризация в пикселях.
  * Клик по кластеру охватывает его дома. Колесо и жесты не перехватываются.
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { MapPoint } from '~/composables/completed-houses/map/types'
 import { boundsOf } from '~/composables/completed-houses/map/types'
+import { COMPLETED_HOUSES_GEO } from '~/data/completed-houses'
 import CompletedHouseMarker, { type MarkerAppearance } from '~/components/completed-houses/CompletedHouseMarker.vue'
 
 const props = withDefaults(
@@ -43,10 +44,10 @@ onBeforeUnmount(() => ro?.disconnect())
 interface View { w: number; e: number; n: number; s: number }
 const view = ref<View | null>(null)
 const MIN_SPAN = 0.08
-const LANDMARK = { lat: 55.7558, lng: 37.6173, title: 'Москва' }
+const LANDMARK = COMPLETED_HOUSES_GEO.landmark
 
 const fitView = computed<View>(() => {
-  if (!props.points.length) return { w: 36.2, e: 39, n: 56.5, s: 54.9 }
+  if (!props.points.length) return { ...COMPLETED_HOUSES_GEO.emptyView }
   return boundsOf(props.points)
 })
 
@@ -173,7 +174,7 @@ defineExpose({ fit, focus, zoomBy })
       <g v-if="landmark" class="chs__landmark">
         <circle :cx="landmark.x" :cy="landmark.y" r="3" />
         <circle :cx="landmark.x" :cy="landmark.y" r="9" class="chs__landmark-ring" />
-        <text :x="landmark.x + 14" :y="landmark.y + 4">Москва</text>
+        <text :x="landmark.x + 14" :y="landmark.y + 4">{{ LANDMARK.title }}</text>
       </g>
     </svg>
 

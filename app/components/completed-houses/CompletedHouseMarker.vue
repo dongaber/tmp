@@ -5,7 +5,7 @@
  * через render() в DOM-элемент YMapMarker (см. CompletedHousesMap).
  * Точка привязки — центр маркера (translate -50% -50%).
  */
-export type MarkerAppearance = 'index' | 'pin' | 'glow'
+export type MarkerAppearance = 'index' | 'pin' | 'glow' | 'home'
 
 const props = withDefaults(
   defineProps<{
@@ -37,7 +37,15 @@ const aria = () =>
     :title="kind === 'house' ? title : undefined"
     @click.stop="emit('select')"
   >
-    <span class="chm__body" aria-hidden="true">{{ label }}</span>
+    <!-- home — силуэт дома; точка привязки — середина основания -->
+    <span v-if="appearance === 'home' && kind === 'house'" class="chm__house" aria-hidden="true">
+      <span class="chm__pulse" />
+      <svg viewBox="0 0 32 32">
+        <path class="chm__house-shape" d="M16 3 29 13.5V29H3V13.5Z" />
+        <path class="chm__house-door" d="M13 29v-7.5h6V29" />
+      </svg>
+    </span>
+    <span v-else class="chm__body" aria-hidden="true">{{ label }}</span>
   </button>
 </template>
 
@@ -128,6 +136,100 @@ const aria = () =>
   box-shadow: 0 0 0 6px var(--c-ring);
 }
 
+/* home — минималистичный дом: оливковый, активный — графитовый */
+.chm--home.chm--house {
+  translate: -50% -82%;
+}
+
+.chm__house {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transform-origin: 50% 100%;
+}
+
+.chm__house svg {
+  position: relative;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 2px 3px rgb(36 40 36 / 0.25));
+}
+
+.chm__house-shape {
+  fill: #68725b;
+  stroke: #f5f3ee;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  transition: fill 0.3s ease;
+}
+
+.chm__house-door {
+  fill: none;
+  stroke: #f5f3ee;
+  stroke-width: 1.6;
+}
+
+.chm__pulse {
+  position: absolute;
+  inset-block-end: -3px;
+  inset-inline-start: 50%;
+  inline-size: 2.4rem;
+  block-size: 0.7rem;
+  border-radius: 50%;
+  background: rgb(36 40 36 / 0.22);
+  translate: -50% 0;
+  opacity: 0;
+}
+
+.chm.is-active .chm__house {
+  transform: scale(1.3);
+}
+
+.chm.is-active .chm__house-shape {
+  fill: #242824;
+}
+
+.chm.is-active .chm__pulse {
+  animation: chm-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes chm-pulse {
+  0%, 100% { opacity: 0.25; transform: scale(0.7); }
+  50% { opacity: 0.6; transform: scale(1.15); }
+}
+
+@media (hover: hover) {
+  .chm--home.chm--house:hover .chm__house {
+    transform: scale(1.15) translateY(-2px);
+  }
+
+  .chm--home.chm--house.is-active:hover .chm__house {
+    transform: scale(1.3);
+  }
+}
+
+.chm--home:focus-visible .chm__house {
+  outline: 2px solid #68725b;
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+/* кластер дома-маркеров: оливковый круг с числом */
+.chm--home.chm--cluster .chm__body {
+  background: #68725b;
+  color: #f5f3ee;
+  box-shadow: 0 0 0 5px rgb(104 114 91 / 0.22);
+}
+
+.chm--home.chm--cluster.is-active .chm__body {
+  background: #242824;
+  box-shadow: 0 0 0 5px rgb(36 40 36 / 0.18);
+}
+
 /* кластер — круг с числом */
 .chm--cluster .chm__body {
   min-inline-size: 2.25rem;
@@ -181,8 +283,15 @@ const aria = () =>
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .chm__body {
+  .chm__body,
+  .chm__house,
+  .chm__house-shape {
     transition: none;
+  }
+
+  .chm.is-active .chm__pulse {
+    animation: none;
+    opacity: 0.35;
   }
 }
 </style>
